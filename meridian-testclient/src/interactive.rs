@@ -19,7 +19,7 @@ use wayland_protocols::{
     },
     xdg::{
         activation::v1::client::{xdg_activation_token_v1 as token, xdg_activation_v1 as activation},
-        shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+        shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base},
     },
 };
 
@@ -51,6 +51,13 @@ struct Ui {
     motions: u32,
     relative_motions: u32,
     token: Option<String>,
+    /// Where the compositor placed the popup (x, y, width, height), relative to its parent.
+    popup_placed: Option<(i32, i32, i32, i32)>,
+    popup_done: bool,
+    /// Pointer events per surface, for the menu test.
+    enters: Vec<wl_surface::WlSurface>,
+    motions_on: Vec<wl_surface::WlSurface>,
+    presses_on: Vec<wl_surface::WlSurface>,
 }
 
 struct Env {
@@ -65,6 +72,7 @@ struct Env {
     seat: wl_seat::WlSeat,
     pointer: wl_pointer::WlPointer,
     _keyboard: wl_keyboard::WlKeyboard,
+    xdg_surfaces: Vec<(wl_surface::WlSurface, xdg_surface::XdgSurface)>,
 }
 
 impl Env {
@@ -78,7 +86,20 @@ impl Env {
         let seat: wl_seat::WlSeat = globals.bind(&qh, 5..=9, ())?;
         let pointer = seat.get_pointer(&qh, ());
         let keyboard = seat.get_keyboard(&qh, ());
-        Ok(Self { conn, queue, qh, globals, ui: Ui::default(), compositor, shm, wm_base, seat, pointer, _keyboard: keyboard })
+        Ok(Self {
+            conn,
+            queue,
+            qh,
+            globals,
+            ui: Ui::default(),
+            compositor,
+            shm,
+            wm_base,
+            seat,
+            pointer,
+            _keyboard: keyboard,
+            xdg_surfaces: Vec::new(),
+        })
     }
 
     /// A window filled with one colour, shown once the compositor configured it.
@@ -89,23 +110,33 @@ impl Env {
         let xdg = self.wm_base.get_xdg_surface(&surface, &self.qh, surface.clone());
         let toplevel = xdg.get_toplevel(&self.qh, ());
         toplevel.set_title(title.into());
+        self.xdg_surfaces.push((surface.clone(), xdg));
         surface.commit();
         self.run_until(Duration::from_secs(5), |ui| ui.configured.contains(&surface))?;
+        self.fill(&surface, W, H, color)?;
+        Ok(surface)
+    }
 
-        let bytes = (W * H * 4) as usize;
+    fn xdg_of(&self, surface: &wl_surface::WlSurface) -> Option<xdg_surface::XdgSurface> {
+        self.xdg_surfaces.iter().find(|(s, _)| s == surface).map(|(_, xdg)| xdg.clone())
+    }
+
+    /// Give `surface` a buffer of one colour and show it.
+    fn fill(&mut self, surface: &wl_surface::WlSurface, w: i32, h: i32, color: u32) -> Result<()> {
+        let bytes = (w * h * 4) as usize;
         let dir = std::env::var("XDG_RUNTIME_DIR")?;
-        let path = format!("{dir}/meridian-testclient-{}-{title}.shm", std::process::id());
+        let path = format!("{dir}/meridian-testclient-{}.shm", std::process::id());
         let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path)?;
         std::fs::remove_file(&path)?;
-        let pixels: Vec<u8> = std::iter::repeat_n(color.to_le_bytes(), W as usize * H as usize).flatten().collect();
+        let pixels: Vec<u8> = std::iter::repeat_n(color.to_le_bytes(), w as usize * h as usize).flatten().collect();
         std::io::Write::write_all(&mut &file, &pixels)?;
         let pool = self.shm.create_pool(std::os::fd::AsFd::as_fd(&file), bytes as i32, &self.qh, ());
-        let buffer = pool.create_buffer(0, W, H, W * 4, wl_shm::Format::Argb8888, &self.qh, ());
+        let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &self.qh, ());
         surface.attach(Some(&buffer), 0, 0);
-        surface.damage_buffer(0, 0, W, H);
+        surface.damage_buffer(0, 0, w, h);
         surface.commit();
         self.run_until(Duration::from_millis(300), |_| false)?;
-        Ok(surface)
+        Ok(())
     }
 
     /// Handle events until `done` says so or `timeout` passes. Returns
@@ -242,12 +273,117 @@ pub fn pointer_lock() -> Result<()> {
     Ok(())
 }
 
+/// Sends synthetic pointer events through the compositor's IPC socket, over
+/// one connection kept open. Only development builds of the compositor act
+/// on them.
+struct Mouse(std::os::unix::net::UnixStream);
+
+impl Mouse {
+    fn connect() -> Result<Self> {
+        let dir = std::env::var("XDG_RUNTIME_DIR")?;
+        let display = std::env::var("WAYLAND_DISPLAY")?;
+        Ok(Self(std::os::unix::net::UnixStream::connect(format!("{dir}/meridian-{display}.sock"))?))
+    }
+
+    /// Move to (x, y) relative to the window titled `title`, then press or
+    /// release `button` if given.
+    fn send(&mut self, title: &str, x: i32, y: i32, button: Option<u32>, pressed: bool) -> Result<()> {
+        use std::io::Write as _;
+        let button = button.map_or("null".to_string(), |b| b.to_string());
+        writeln!(
+            self.0,
+            r#"{{"debug-pointer":{{"title":"{title}","x":{x},"y":{y},"button":{button},"pressed":{pressed}}}}}"#
+        )?;
+        Ok(())
+    }
+}
+
+/// App menus, end to end and without a person: right-click opens a menu with
+/// a grab; hovering and clicking must reach the menu; a click outside must
+/// close it. Needs a development (debug) build of the compositor.
+pub fn menu() -> Result<()> {
+    const BTN_LEFT: u32 = 0x110;
+    const BTN_RIGHT: u32 = 0x111;
+    let mut env = Env::new()?;
+    let parent = env.window("menu-parent", GREEN)?;
+    let pause = |env: &mut Env, ms| env.run_until(Duration::from_millis(ms), |_| false);
+    let mut mouse = Mouse::connect()?;
+    let mut debug_pointer = |title: &str, x, y, button, pressed| mouse.send(title, x, y, button, pressed);
+
+    // 1. Right-click at (40, 40) in the window.
+    debug_pointer("menu-parent", 40, 40, None, false)?;
+    pause(&mut env, 200)?;
+    debug_pointer("menu-parent", 40, 40, Some(BTN_RIGHT), true)?;
+    if !env.run_until(Duration::from_secs(2), |ui| ui.click.as_ref().is_some_and(|(_, s)| *s == parent))? {
+        return Err("the right-click never reached the window (is this a debug build of meridian-comp?)".into());
+    }
+    let serial = env.ui.click.as_ref().map(|(serial, _)| *serial).unwrap_or_default();
+    debug_pointer("menu-parent", 40, 40, Some(BTN_RIGHT), false)?;
+    println!("ok: right-click reached the window");
+
+    // 2. Open a 160x120 menu at the click, with a grab, like GTK does.
+    let positioner = env.wm_base.create_positioner(&env.qh, ());
+    positioner.set_size(160, 120);
+    positioner.set_anchor_rect(40, 40, 1, 1);
+    positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
+    positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
+    let menu = env.compositor.create_surface(&env.qh, ());
+    let xdg = env.wm_base.get_xdg_surface(&menu, &env.qh, menu.clone());
+    let parent_xdg = env.xdg_of(&parent).ok_or("no xdg_surface for the parent")?;
+    let popup = xdg.get_popup(Some(&parent_xdg), &positioner, &env.qh, ());
+    popup.grab(&env.seat, serial);
+    menu.commit();
+    if !env.run_until(Duration::from_secs(2), |ui| ui.configured.contains(&menu))? {
+        return Err(if env.ui.popup_done {
+            "the compositor closed the menu at once (grab refused)".into()
+        } else {
+            "the menu was never configured".into()
+        });
+    }
+    env.fill(&menu, 160, 120, PURPLE)?;
+    let placed = env.ui.popup_placed.ok_or("no popup position from the compositor")?;
+    println!("ok: menu opened at {:?} relative to the window", (placed.0, placed.1));
+
+    // 3. Hover the middle of the menu.
+    let (mx, my) = (placed.0 + 80, placed.1 + 60);
+    debug_pointer("menu-parent", mx, my, None, false)?;
+    let hovered = env.run_until(Duration::from_secs(2), |ui| ui.motions_on.contains(&menu) || ui.enters.contains(&menu))?;
+    if !hovered {
+        let on = env.ui.pointer_focus.as_ref().map(|s| if *s == parent { "the window behind it" } else { "something else" });
+        return Err(format!("hovering the menu did not reach it (pointer focus: {})", on.unwrap_or("nothing")).into());
+    }
+    println!("ok: hovering the menu reaches it");
+
+    // 4. Click inside the menu.
+    debug_pointer("menu-parent", mx, my, Some(BTN_LEFT), true)?;
+    debug_pointer("menu-parent", mx, my, Some(BTN_LEFT), false)?;
+    if !env.run_until(Duration::from_secs(2), |ui| ui.presses_on.contains(&menu))? {
+        return Err("a click inside the menu did not reach it".into());
+    }
+    if env.ui.popup_done {
+        return Err("a click inside the menu closed it".into());
+    }
+    println!("ok: a click inside the menu reaches it and keeps it open");
+
+    // 5. Click on the empty desktop, outside the app. (A click elsewhere in
+    // the app's own window goes to the app, which closes its own menu: that
+    // is how the protocol divides the work.)
+    debug_pointer("menu-parent", 500, 300, Some(BTN_LEFT), true)?;
+    debug_pointer("menu-parent", 500, 300, Some(BTN_LEFT), false)?;
+    if !env.run_until(Duration::from_secs(2), |ui| ui.popup_done)? {
+        return Err("a click on the desktop, outside the app, did not close the menu".into());
+    }
+    println!("ok: a click outside the app closes the menu");
+    Ok(())
+}
+
 /// Entry point for `meridian-testclient <mode>`.
 pub fn run(mode: &str) -> Option<Result<()>> {
     Some(match mode {
         "activation" => activation(),
         "shortcuts" => shortcuts(),
         "pointer-lock" => pointer_lock(),
+        "menu" => menu(),
         _ => return None,
     })
 }
@@ -273,6 +409,16 @@ impl Dispatch<xdg_surface::XdgSurface, wl_surface::WlSurface> for Ui {
             if !ui.configured.contains(surface) {
                 ui.configured.push(surface.clone());
             }
+        }
+    }
+}
+
+impl Dispatch<xdg_popup::XdgPopup, ()> for Ui {
+    fn event(ui: &mut Self, _: &xdg_popup::XdgPopup, event: xdg_popup::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            xdg_popup::Event::Configure { x, y, width, height } => ui.popup_placed = Some((x, y, width, height)),
+            xdg_popup::Event::PopupDone => ui.popup_done = true,
+            _ => {}
         }
     }
 }
@@ -309,11 +455,20 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Ui {
 impl Dispatch<wl_pointer::WlPointer, ()> for Ui {
     fn event(ui: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
-            wl_pointer::Event::Enter { surface, .. } => ui.pointer_focus = Some(surface),
+            wl_pointer::Event::Enter { surface, .. } => {
+                ui.enters.push(surface.clone());
+                ui.pointer_focus = Some(surface);
+            }
             wl_pointer::Event::Leave { .. } => ui.pointer_focus = None,
-            wl_pointer::Event::Motion { .. } => ui.motions += 1,
+            wl_pointer::Event::Motion { .. } => {
+                ui.motions += 1;
+                if let Some(surface) = ui.pointer_focus.clone() {
+                    ui.motions_on.push(surface);
+                }
+            }
             wl_pointer::Event::Button { serial, state: WEnum::Value(state), .. } if state as u32 == BTN_PRESSED => {
                 if let Some(surface) = ui.pointer_focus.clone() {
+                    ui.presses_on.push(surface.clone());
                     ui.click = Some((serial, surface));
                 }
             }
@@ -362,6 +517,7 @@ delegate_noop!(Ui: ignore wl_shm::WlShm);
 delegate_noop!(Ui: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Ui: ignore wl_buffer::WlBuffer);
 delegate_noop!(Ui: ignore wl_seat::WlSeat);
+delegate_noop!(Ui: ignore xdg_positioner::XdgPositioner);
 delegate_noop!(Ui: ignore activation::XdgActivationV1);
 delegate_noop!(Ui: ignore inhibit_manager::ZwpKeyboardShortcutsInhibitManagerV1);
 delegate_noop!(Ui: ignore constraints::ZwpPointerConstraintsV1);

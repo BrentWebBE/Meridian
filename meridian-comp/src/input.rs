@@ -221,7 +221,7 @@ impl Meridian {
         if allowed { target } else { current }
     }
 
-    fn move_pointer(&mut self, pos: Point<f64, Logical>, time: InputTime) {
+    pub fn move_pointer(&mut self, pos: Point<f64, Logical>, time: InputTime) {
         let under = self.surface_under(pos);
         let Some(pointer) = self.seat.get_pointer() else { return };
 
@@ -244,10 +244,15 @@ impl Meridian {
     }
 
     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {
+        self.pointer_button(event.button_code(), event.state(), event.time());
+    }
+
+    /// A mouse button changed state. Split out of `on_pointer_button` so the
+    /// debug-only input of `debug_pointer` takes exactly the same path.
+    pub fn pointer_button(&mut self, button: u32, button_state: ButtonState, time: InputTime) {
         let Some(pointer) = self.seat.get_pointer() else { return };
         let Some(keyboard) = self.seat.get_keyboard() else { return };
         let serial = SERIAL_COUNTER.next_serial();
-        let button = event.button_code();
 
         let location = pointer.current_location();
         let on_layer = self.layer_surface_under(location);
@@ -260,9 +265,9 @@ impl Meridian {
                 self,
                 &ButtonEvent {
                     button,
-                    state: event.state(),
+                    state: button_state,
                     serial,
-                    time: event.time(),
+                    time,
                 },
             );
             pointer.frame(self);
@@ -272,13 +277,13 @@ impl Meridian {
         // In the overview, clicks pick a thumbnail or a space instead of
         // going to a client. Bar, dock and the search field still work.
         if self.overview && on_layer.is_none() {
-            if event.state() == ButtonState::Pressed {
+            if button_state == ButtonState::Pressed {
                 self.overview_click(location);
             }
             return;
         }
 
-        if event.state() == ButtonState::Pressed
+        if button_state == ButtonState::Pressed
             && !pointer.is_grabbed()
             && let Some(layer) = &on_layer
         {
@@ -287,7 +292,7 @@ impl Meridian {
             if layer.can_receive_keyboard_focus() {
                 keyboard.set_focus(self, Some(layer.wl_surface().clone()), serial);
             }
-        } else if event.state() == ButtonState::Pressed
+        } else if button_state == ButtonState::Pressed
             && !pointer.is_grabbed()
             && let Some(hit) = self.frame_hit(location)
         {
@@ -322,7 +327,7 @@ impl Meridian {
                 }
                 FrameHit::Button(window, TitleButton::Minimize) => self.minimize(&window),
             }
-        } else if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
+        } else if button_state == ButtonState::Pressed && !pointer.is_grabbed() {
             let window = self.space.element_under(location).map(|(w, _)| w.clone());
 
             // Click-to-focus: clicking a window focuses and raises it,
@@ -366,9 +371,9 @@ impl Meridian {
             self,
             &ButtonEvent {
                 button,
-                state: event.state(),
+                state: button_state,
                 serial,
-                time: event.time(),
+                time,
             },
         );
         pointer.frame(self);

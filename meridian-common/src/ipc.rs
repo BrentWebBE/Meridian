@@ -71,6 +71,11 @@ pub enum Request {
     ReloadConfig,
     /// A shell program is done with the keyboard: give it back to the top window.
     ReturnFocus,
+    /// Development builds of the compositor only (release builds ignore it):
+    /// move the pointer to (x, y) relative to the top-left corner of the
+    /// window with this title, then press or release `button` if given.
+    /// Lets tests drive menus and clicks without a person.
+    DebugPointer { title: String, x: i32, y: i32, button: Option<u32>, pressed: bool },
 }
 
 /// Where the compositor for Wayland display `wayland_display` listens.
@@ -116,6 +121,10 @@ impl Connection {
         let mut chunk = [0u8; 4096];
         loop {
             match self.stream.read(&mut chunk) {
+                // The peer closed. Hand out complete lines it sent first (a
+                // client may write one request and close at once); the next
+                // read reports the close again, and then it is an error.
+                Ok(0) if self.pending.contains(&b'\n') => break,
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Ok(n) => self.pending.extend_from_slice(&chunk[..n]),
                 // Nothing more to read right now.
@@ -177,6 +186,18 @@ mod tests {
         sender.stream.write_all(b"{\"id\":9}}\n").unwrap();
         let got: Vec<Request> = receiver.receive().unwrap();
         assert_eq!(got, vec![Request::FocusWindow { id: 9 }]);
+    }
+
+    #[test]
+    fn request_sent_right_before_closing_is_not_lost() {
+        let (a, b) = UnixStream::pair().unwrap();
+        let mut sender = Connection::from_stream(a).unwrap();
+        let mut receiver = Connection::from_stream(b).unwrap();
+        sender.send(&Request::ReloadConfig).unwrap();
+        drop(sender);
+        assert_eq!(receiver.receive::<Request>().unwrap(), vec![Request::ReloadConfig]);
+        // The close itself is reported on the next read.
+        assert!(receiver.receive::<Request>().is_err());
     }
 
     #[test]
