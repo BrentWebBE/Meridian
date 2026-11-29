@@ -45,6 +45,8 @@ use smithay::{
             primary_selection::PrimarySelectionState, wlr_data_control::DataControlState as WlrDataControlState,
         },
         viewporter::ViewporterState,
+        idle_inhibit::IdleInhibitManagerState,
+        idle_notify::IdleNotifierState,
         session_lock::SessionLockManagerState,
         shell::{
             wlr_layer::{Layer, WlrLayerShellState},
@@ -60,6 +62,7 @@ use crate::{
     decorations::{self, TITLE_HEIGHT},
     effects::Effects,
     grabs::ResizeState,
+    idle::Idle,
     lock::Lock,
     stats::{self, Stats},
     ipc::IpcServer,
@@ -124,6 +127,11 @@ pub struct Meridian {
     pub lock: Lock,
     pub session_lock_state: SessionLockManagerState,
 
+    /// Idle timers, screens off, sleep, see idle.rs.
+    pub idle: Idle,
+    pub idle_notifier_state: IdleNotifierState<Meridian>,
+    pub _idle_inhibit_state: IdleInhibitManagerState,
+
     /// Connections from shell programs (bar, dock), see ipc.rs.
     pub ipc: IpcServer,
     pub next_window_id: u32,
@@ -178,6 +186,10 @@ impl Meridian {
         // The filter decides which clients may see the protocol: all of them,
         // as locking can only take access away.
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_client| true);
+        // ext-idle-notify-v1: tells programs when the user is away.
+        let idle_notifier_state = IdleNotifierState::new(&dh, event_loop.handle());
+        // zwp-idle-inhibit-v1: lets a video player keep the screens on.
+        let idle_inhibit_state = IdleInhibitManagerState::new::<Self>(&dh);
         // wl_shm: clients share pixel buffers through shared memory (CPU rendering).
         let shm_state = ShmState::new::<Self>(&dh, backend.renderer().shm_formats());
         // linux-dmabuf: clients share GPU buffers. Anything using OpenGL/Vulkan
@@ -248,6 +260,9 @@ impl Meridian {
             stats: Stats::from_env(),
             lock: Lock::default(),
             session_lock_state,
+            idle: Idle::default(),
+            idle_notifier_state,
+            _idle_inhibit_state: idle_inhibit_state,
             ipc: IpcServer::default(),
             next_window_id: 1,
             ipc_socket: None,
@@ -320,7 +335,7 @@ impl Meridian {
     /// windows, then bottom and background layers (wallpaper).
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         // While locked nothing but the lock screen can be pointed at.
-        if self.lock.locked {
+        if self.lock.covers_screen() {
             return self.lock_surface_under(pos);
         }
 
@@ -349,7 +364,7 @@ impl Meridian {
     /// Give `window` keyboard focus and raise it; `None` clears the focus.
     pub fn focus_window(&mut self, window: Option<&Window>) {
         // While locked the keyboard belongs to the lock screen alone.
-        if self.lock.locked {
+        if self.lock.covers_screen() {
             return;
         }
         let serial = SERIAL_COUNTER.next_serial();
@@ -522,6 +537,7 @@ impl Meridian {
         self.load_wallpaper();
 
         self.update_theme();
+        self.idle_arm_timer(); // the idle times may have changed
         if layout_changed {
             self.set_layout(new_layout); // also broadcasts
         }
@@ -712,7 +728,7 @@ impl Meridian {
     pub fn run_action(&mut self, action: Action) {
         // While locked, shortcuts and requests do nothing. (A screenshot
         // is allowed: it can only show the lock screen.)
-        if self.lock.locked && action != Action::Screenshot {
+        if self.lock.covers_screen() && action != Action::Screenshot {
             return;
         }
         match action {
@@ -866,7 +882,7 @@ impl Meridian {
             effects: &self.effects,
             focused: self.focused_window(),
             overview: self.overview_scene(),
-            lock: self.lock.locked.then_some(self.lock.surfaces.as_slice()),
+            lock: self.lock.covers_screen().then_some(self.lock.surfaces.as_slice()),
             cursor: None,
         };
         match crate::backend::screenshot(self.backend.renderer(), &output, &scene, &path) {

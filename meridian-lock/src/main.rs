@@ -81,6 +81,15 @@ fn lock(app: &gtk::Application) {
         return;
     }
 
+    // Test aid, debug builds only: unlock by itself after this many
+    // milliseconds, so lock/unlock cycles can be measured without typing a
+    // password (scripts/lock-cycle-test.sh).
+    #[cfg(debug_assertions)]
+    if let Some(ms) = std::env::var("MERIDIAN_LOCK_TEST_UNLOCK_MS").ok().and_then(|ms| ms.parse::<u64>().ok()) {
+        let session_lock = session_lock.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || session_lock.unlock());
+    }
+
     // One window per monitor, now and for monitors plugged in later.
     let Some(display) = gdk::Display::default() else { return };
     let monitors = display.monitors();

@@ -25,6 +25,7 @@ pub struct Config {
     pub dock: Dock,
     pub desktop: Desktop,
     pub effects: Effects,
+    pub idle: Idle,
     /// Key combination (e.g. "Mod+Return") to action.
     pub keybindings: HashMap<String, Action>,
 }
@@ -104,6 +105,18 @@ pub struct Effects {
     /// Let the display show client buffers directly where possible.
     /// Faster, but where driver bugs live; off until measured stable.
     pub direct_scanout: bool,
+}
+
+/// What happens when nobody touches the computer, and before it sleeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Idle {
+    /// Seconds without input before the screens turn off. 0 = never.
+    pub screen_off_after: u64,
+    /// Seconds without input before the session locks. 0 = never.
+    pub lock_after: u64,
+    /// Lock the session before the computer goes to sleep.
+    pub lock_before_sleep: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

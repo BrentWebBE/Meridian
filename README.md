@@ -119,6 +119,25 @@ Passwords are checked with PAM using `/etc/pam.d/meridian-lock`, which the
 package installs. Without that file `meridian-lock` refuses to lock, because
 no password could ever be accepted.
 
+### Idle and sleep
+
+After 10 minutes without input the screens turn off; after 15 minutes the
+session locks. Before the computer sleeps the session locks first, so it is
+locked when it wakes (logind delay inhibitor; real session only).
+`loginctl lock-session` also locks. Apps playing video can keep the screens
+on through the idle-inhibit protocol. Change or disable (0) the times in the
+`[idle]` section of the config:
+
+```toml
+[idle]
+screen-off-after = 600
+lock-after = 900
+lock-before-sleep = true
+```
+
+None of this has been run in a real session yet; see `STABILIZATION.md`,
+Step 5, for the commands that check it.
+
 If you cannot get back in (for example after changing PAM rules), switch to
 another console with Ctrl+Alt+F3, log in there and run `pkill meridian-comp`.
 That ends the Meridian session.
@@ -192,7 +211,7 @@ Building needs `gtk4` and `gtk4-layer-shell` installed (`makepkg -s` does that).
 - Integer output scale only (1, 2, 3).
 - The app menu in the bar is a stub; Displays, Network, Sound and Users in
   Settings are placeholders.
-- No animations except the auto-hide dock; no idle timer that locks the screen.
+- No animations except the auto-hide dock.
 - Popups do not close when you click outside them.
 
 ## License

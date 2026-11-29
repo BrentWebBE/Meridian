@@ -51,6 +51,13 @@ rounded-corners = true    # needs one off-screen pass per window
 shadows = true
 direct-scanout = false    # faster, but off until measured stable (real session only)
 
+[idle]
+# Seconds without keyboard, mouse or touch input. 0 = never.
+# Apps playing video can hold these off (idle-inhibit protocol).
+screen-off-after = 600    # turn the screens off
+lock-after = 900          # lock the session
+lock-before-sleep = true  # lock before suspend, so the screen is locked on wake
+
 [desktop]
 # Home, Documents, Projects and Trash in the top-left corner.
 icons = true

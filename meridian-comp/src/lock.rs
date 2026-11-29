@@ -22,6 +22,10 @@ use crate::state::Meridian;
 
 /// How long to wait before restarting a lock program that went away.
 const RESTART_AFTER: Duration = Duration::from_secs(2);
+/// How long the screen stays blank waiting for a lock program that was
+/// started but has not locked yet. After that we give up and show the
+/// desktop again, rather than leave the user in front of a black screen.
+const PENDING_GIVE_UP: Duration = Duration::from_secs(5);
 
 /// Lock-related state, kept in `Meridian::lock`.
 #[derive(Default)]
@@ -32,6 +36,17 @@ pub struct Lock {
     pub surfaces: Vec<(Output, LockSurface)>,
     /// When we last started the lock program, to avoid a restart loop.
     started: Option<Instant>,
+    /// We started the lock program and it has not locked yet. The screen is
+    /// already blank, so nothing of the desktop shows in between (for
+    /// example on waking up from sleep).
+    pending: bool,
+}
+
+impl Lock {
+    /// Whether the desktop is hidden: locked, or a lock is on its way.
+    pub fn covers_screen(&self) -> bool {
+        self.locked || self.pending
+    }
 }
 
 impl SessionLockHandler for Meridian {
@@ -44,6 +59,7 @@ impl SessionLockHandler for Meridian {
         tracing::info!("session locked");
         self.set_overview(false);
         self.lock.locked = true;
+        self.lock.pending = false;
         self.lock.surfaces.clear();
         // No window may keep receiving keys behind the lock.
         if let Some(keyboard) = self.seat.get_keyboard() {
@@ -55,6 +71,7 @@ impl SessionLockHandler for Meridian {
         self.ipc_broadcast(); // `locked` is part of the published state
         self.queue_redraw("lock");
         self.start_lock_watchdog();
+        self.logind_send(crate::logind::LogindCommand::SetLockedHint(true));
     }
 
     fn unlock(&mut self) {
@@ -63,7 +80,11 @@ impl SessionLockHandler for Meridian {
         self.lock.surfaces.clear();
         let top = self.space.elements().next_back().cloned();
         self.focus_window(top.as_ref());
-        self.queue_redraw("lock");
+        self.ipc_broadcast(); // `locked` is part of the published state
+        self.logind_send(crate::logind::LogindCommand::SetLockedHint(false));
+        // The idle timer stops once the session is locked; start counting again.
+        self.idle.last_activity = Instant::now();
+        self.idle_arm_timer();
     }
 
     /// The lock program created its surface for one monitor.
@@ -90,10 +111,44 @@ impl SessionLockHandler for Meridian {
 impl Meridian {
     /// Start the lock program, unless the session is already locked.
     pub fn lock_session(&mut self) {
-        if !self.lock.locked {
-            self.lock.started = Some(Instant::now());
-            self.spawn("meridian-lock", &[]);
+        if self.lock.covers_screen() {
+            return; // locked, or a lock program is already starting
         }
+        self.lock.started = Some(Instant::now());
+        self.lock.pending = true;
+        // Keys typed before the lock screen appears (a password typed right
+        // after waking, say) must not reach the window behind it.
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());
+        }
+        self.queue_redraw("lock");
+        self.spawn("meridian-lock", &[]);
+
+        use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+        let armed = self.loop_handle.insert_source(Timer::from_duration(PENDING_GIVE_UP), |_, _, state| {
+            if state.lock.pending {
+                tracing::error!(
+                    "the lock screen did not lock within {} s; showing the desktop again (run meridian-lock by hand to see why)",
+                    PENDING_GIVE_UP.as_secs()
+                );
+                state.lock.pending = false;
+                let top = state.space.elements().next_back().cloned();
+                state.focus_window(top.as_ref());
+                state.queue_redraw("lock");
+            }
+            TimeoutAction::Drop
+        });
+        if armed.is_err() {
+            self.lock.pending = false; // never risk a screen that stays black
+        }
+    }
+
+    /// True when the lock program shows a surface on every monitor.
+    pub fn lock_covers_all_outputs(&self) -> bool {
+        self.lock.locked
+            && self.space.outputs().all(|output| {
+                self.lock.surfaces.iter().any(|(candidate, surface)| candidate == output && surface.alive())
+            })
     }
 
     /// While locked: the lock surface under `pos`, with its position.

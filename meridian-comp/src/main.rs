@@ -18,10 +18,12 @@ mod effects;
 mod grabs;
 mod handlers;
 mod input;
+mod idle;
 mod ipc;
 mod keys;
 mod layout;
 mod lock;
+mod logind;
 mod overview;
 mod state;
 mod stats;
@@ -136,6 +138,10 @@ fn main() -> anyhow::Result<()> {
     state.start_stats();
     state.init_wallpaper();
     state.watch_config_files();
+    state.idle_arm_timer();
+    if !nested {
+        state.start_logind();
+    }
 
     // Test aid, debug builds only: panic on purpose shortly after startup,
     // to check that the crash report is written.
@@ -180,6 +186,7 @@ fn main() -> anyhow::Result<()> {
     // (for example while starting up) must get it even if nothing is drawn.
     event_loop
         .run(None, &mut state, |state| {
+            state.idle_flush();
             let _ = state.display_handle.flush_clients();
         })
         .context("event loop failed")?;

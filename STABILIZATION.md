@@ -408,6 +408,101 @@ Status: done for what can be exercised nested; all checks below were run.
   belongs with the client-server tests in step 7.
 - **Restart in a real session** with the installed units: see step 1.
 
+## Step 5: power, lock, idle, resume
+
+Status: written and tested nested; everything that needs logind, DRM or
+real sleep is **UNVERIFIED** (commands below).
+
+Since 2026-11-29 COSMIC and niri source code is used as reference (not as a
+dependency): before writing each part I read how cosmic-comp 1.11 and niri
+26.04 handle it. See `REFERENCE.md`.
+
+### Reference benchmark (nested, release builds, built from source)
+
+`scripts/bench-nested.sh`: each compositor as a window in GNOME, one
+alacritty window inside, isolated config folders, 60 s idle sample of the
+compositor process only. One run each, same machine, same hour.
+
+| Compositor | CPU | Wakeups/s | RSS | PSS |
+|---|---|---|---|---|
+| meridian-comp (`main`, ae3bdf7) | 0.05% | 3.1 | 283 MB | 59 MB |
+| niri v26.04 (default config) | 0.17% | 17.1 | 301 MB | 74 MB |
+| cosmic-comp epoch-1.11.0 (built-in defaults) | 0.13% | 10.3 | 316 MB | 82 MB |
+
+Read with care: one run each; niri and cosmic-comp do more (animations,
+more protocols, cosmic-comp had no system config); part of the Meridian run
+overlapped a `cargo build`. It says our idle loop is not worse than theirs.
+It says nothing about the real session or about dragging windows.
+
+A paired re-run of `main` and this step's build later read 0.00% CPU and 0
+wakeups/s for both: the host window was evidently not being drawn (hidden),
+so it only shows that the idle timer adds no wakeups of its own.
+
+### What changed
+
+- **Idle (`meridian-comp/src/idle.rs`):** new `[idle]` config section:
+  `screen-off-after = 600`, `lock-after = 900` (seconds, 0 = never),
+  `lock-before-sleep = true`. Input only stores a timestamp; one timer is
+  armed for the next deadline and dropped once screens are off and the
+  session is locked, so a dark locked machine never wakes up. Deadline logic
+  is a pure function with unit tests.
+- **Protocols:** `ext-idle-notify-v1` (activity reported once per event-loop
+  pass, as niri does) and `zwp-idle-inhibit-v1` (a video player keeps the
+  screens on; the idle clock restarts when the inhibitor goes away).
+- **Screens off (TTY):** DRM surfaces are cleared; the next frame turns them
+  on in one atomic commit (niri's approach). No drawing while off; a monitor
+  plugged in while off stays dark. Any input turns them on.
+- **logind (`meridian-comp/src/logind.rs`, worker thread, real session
+  only):** a sleep *delay* inhibitor; on `PrepareForSleep(true)` the session
+  locks and the inhibitor is released once the lock screen covers every
+  monitor (at most 3 s). On wake: new inhibitor, screens on, every monitor's
+  draw cycle reset (a VBlank pending at suspend never arrives; cosmic-comp
+  issue #2096 is that bug), connectors rescanned. `loginctl lock-session`
+  locks; `LockedHint` is set on lock and unlock. Neither cosmic-comp 1.11 nor
+  niri 26.04 handles `PrepareForSleep` (cosmic-comp issue #2078).
+- **Pending lock:** from the moment we start the lock program the screen is
+  blank and input reaches no window (a password typed right after waking
+  cannot land in a chat window). If the lock program has not locked after
+  5 s, the desktop comes back and an error is logged, so a broken lock
+  program cannot leave a black screen.
+- **Unlock now broadcasts state**, so the bar sees `locked: false`.
+- **Test aid:** debug builds of `meridian-lock` unlock by themselves after
+  `MERIDIAN_LOCK_TEST_UNLOCK_MS`. Release builds ignore it.
+- **`scripts/lock-cycle-test.sh`** (20 cycles) and **`scripts/bench-nested.sh`**.
+
+### Verification (nested)
+
+| Check | Result |
+|---|---|
+| 20 lock/unlock cycles (`scripts/lock-cycle-test.sh`) | PASS: 20/20; compositor PSS 58.9 MB before and after, open fds 34 before and after, CPU 0.00% idle after, no lock program left |
+| Idle timers at 4 s / 7 s | PASS: screens off at 4.000 s, lock at 7.000 s, next lock 7.0 s after the unlock |
+| Protocols advertised (`wayland-info`) | PASS: `ext_idle_notifier_v1` v2, `zwp_idle_inhibit_manager_v1` v1, `ext_session_lock_manager_v1` v1 |
+| Tests / clippy | 44 tests pass (2 new); clippy clean |
+
+A first run of the cycle test failed 19/20: the compositor starts the
+`meridian-lock` next to its own binary, which was a stale release build
+without the test hook. The script now puts both binaries side by side. A
+suspected single-instance race in `meridian-lock` was tested and did not
+reproduce (20/20 without a fix), so no change was made for it.
+
+### Not done or not verified
+
+All **UNVERIFIED**, real session only:
+
+- Lock before sleep: log in to Terra, run `systemctl suspend`, wake. Expect
+  the lock screen at once and in `~/.local/state/meridian/session.log`:
+  `the system is going to sleep`, `session locked`, `the system woke up`.
+  `systemd-inhibit --list` must show a `Terra ... sleep ... delay` line
+  before suspending.
+- Screens off: set `screen-off-after = 10` in `~/.config/meridian/config.toml`,
+  wait 10 s; the monitors must go into standby and wake on a key press.
+- `loginctl lock-session` locks; `loginctl show-session $XDG_SESSION_ID -p LockedHint`
+  says `yes` while locked.
+- Idle inhibit: play a video in mpv full screen with `screen-off-after = 10`;
+  the screens must stay on.
+- Hybrid GPU: the external monitor on the NVIDIA GPU is still dark in the
+  TTY backend (single GPU); not part of this step.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.
@@ -419,4 +514,4 @@ Ranked by expected user impact; re-ranked as measurements come in.
 4. Lock screen unlock path never tested with a real password.
 5. Popups do not close on an outside click; several protocols missing (0.7).
 6. Tray menus, notification action clicks and the polkit agent are untested.
-7. No idle handling, sleep inhibitors or lock-before-suspend yet (step 5).
+7. Idle, sleep and lock-before-suspend are written but never run in a real session (step 5).
