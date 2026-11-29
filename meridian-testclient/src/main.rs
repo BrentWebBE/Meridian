@@ -7,6 +7,9 @@
 //!   meridian-testclient presentation
 //!       Shows a small window and asks wp-presentation when each of 5 frames
 //!       reached the screen.
+//!   meridian-testclient activation | shortcuts | pointer-lock
+//!       Interactive: open coloured windows and tell you what to click or
+//!       press (see interactive.rs).
 //!
 //! Exit status 0 means every check passed. Run it against a nested
 //! compositor (`WAYLAND_DISPLAY=wayland-1`), see scripts/protocol-check.sh.
@@ -50,11 +53,16 @@ struct State {
     feedback: Vec<Option<u32>>,
 }
 
+mod interactive;
+
 fn main() {
-    let result = match std::env::args().nth(1).as_deref() {
-        Some("security-context") => security_context(),
-        Some("presentation") => presentation(),
-        _ => Err("usage: meridian-testclient security-context | presentation".into()),
+    let mode = std::env::args().nth(1).unwrap_or_default();
+    let result = match mode.as_str() {
+        "security-context" => security_context(),
+        "presentation" => presentation(),
+        other => interactive::run(other).unwrap_or_else(|| {
+            Err("usage: meridian-testclient security-context | presentation | activation | shortcuts | pointer-lock".into())
+        }),
     };
     match result {
         Ok(()) => println!("PASS"),
@@ -65,7 +73,7 @@ fn main() {
     }
 }
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn global_names(conn: &Connection) -> Result<Vec<String>> {
     let (globals, _queue) = registry_queue_init::<State>(conn)?;

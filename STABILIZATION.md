@@ -580,24 +580,31 @@ client-server tests.
 
 ### Not done or not verified
 
-**UNVERIFIED**: these need real input or software that is not installed.
-Nested mode works for the first four: run `meridian-comp --winit` and use
-the window by hand.
+**UNVERIFIED**: these need a person. The first hand test (2026-11-29) went
+wrong for a reason in the test, not the code: the nested window shared the
+real desktop's D-Bus session, so `xdg-open` handed the link to the Firefox
+already running on the real desktop. Two new tools fix that:
 
-- Popup grab: right-click in a GTK app (`gnome-text-editor`), then click
-  outside the menu; the menu must close and the click must not reach the
-  window behind it.
-- Activation: with Firefox open behind another window, run
-  `xdg-open https://example.org` from a terminal; Firefox must come to the front.
-- Pointer lock: a browser page using the Pointer Lock API, or Blender's
-  continuous grab; the pointer must stay put while the view turns.
-- Shortcuts inhibit: in `gnome-boxes` or `remmina` with keyboard grab on,
-  Mod+Q must go to the guest, not close the window.
-- Cursor shapes (real session only, nested the host draws the cursor):
-  hover a link in a GTK 4 app; the hand cursor must appear.
-- Input method: needs `fcitx5` (not installed); `GTK_IM_MODULE=wayland`.
-- Flatpak with a real security context: `flatpak run` any app inside Terra,
-  then `WAYLAND_DEBUG=1` should show no `zwlr_layer_shell_v1` bind.
+- `scripts/nested-session.sh`: nested Terra with its own D-Bus session and
+  config folder; apps started inside open inside.
+- `scripts/nested-session.sh test NAME`: one interactive test from
+  `meridian-testclient`, which opens coloured windows, prints what to click
+  or press, and prints PASS or FAIL.
+
+| What | Command | Status |
+|---|---|---|
+| Menus close on an outside click | `scripts/nested-session.sh -- gnome-text-editor`, right-click, click outside | user: works, wants better design, UX and function (details to be agreed) |
+| Focus hand-over (activation) | `scripts/nested-session.sh test activation` | half automatic: a window without a click cannot take focus (PASS); the click part needs a person |
+| Shortcuts to a VM | `scripts/nested-session.sh test shortcuts` | needs a person |
+| Pointer lock | `scripts/nested-session.sh test pointer-lock` | needs a person; nested gives no raw motion, the real session does |
+| Input method | `scripts/nested-session.sh ime` (fcitx5 now installed) | needs a person; start-up checked: fcitx5 binds input-method-v2, no errors |
+| Cursor shapes | real session only | cannot be tested nested |
+| Flatpak security context | `flatpak run` any app inside a real Terra session | not tried |
+
+Also changed after the first hand test: a pointer lock is released whenever
+keyboard focus moves to another window (Alt+Tab, Mod+Q, a space switch), and
+only the window with the keyboard can lock the pointer. Without this a game
+that locks the pointer could leave you with no way to move it out.
 
 ## Still broken (running list)
 

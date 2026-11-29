@@ -116,6 +116,14 @@ impl Meridian {
     /// Activate a pending constraint on `surface` if the pointer is over it
     /// (and inside its region, when one is set).
     pub fn maybe_activate_constraint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>) {
+        // Only the window with the keyboard may hold the pointer.
+        let mut root = surface.clone();
+        while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {
+            root = parent;
+        }
+        if self.focused_surface.as_ref() != Some(&root) {
+            return;
+        }
         let Some((focus, origin)) = pointer.current_focus().zip(self.surface_under(pointer.current_location()).map(|(_, loc)| loc)) else {
             return;
         };
@@ -129,6 +137,25 @@ impl Meridian {
                 && constraint.region().is_none_or(|region| region.contains(local))
             {
                 constraint.activate();
+            }
+        });
+    }
+}
+
+impl Meridian {
+    /// Release an active pointer lock or confinement, unless it belongs to
+    /// `keep` (the window about to get keyboard focus).
+    pub fn release_pointer_constraint_unless(&mut self, keep: Option<&WlSurface>) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        let Some(current) = pointer.current_focus() else { return };
+        if keep == Some(&current) {
+            return;
+        }
+        with_pointer_constraint(&current, &pointer, |constraint| {
+            if let Some(constraint) = constraint
+                && constraint.is_active()
+            {
+                constraint.deactivate();
             }
         });
     }
