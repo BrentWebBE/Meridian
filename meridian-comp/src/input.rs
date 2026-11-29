@@ -55,8 +55,15 @@ impl Meridian {
             InputEvent::PointerMotion { event, .. } => self.on_relative_motion::<I>(event),
             InputEvent::PointerMotionAbsolute { event, .. } => {
                 let Some(area) = self.output_area() else { return };
+                let Some(current) = self.seat.get_pointer().map(|pointer| pointer.current_location()) else { return };
                 let pos = event.position_transformed(area.size) + area.loc.to_f64();
-                self.move_pointer(pos, event.time());
+                // Pointer locks apply here too (found by the pointer-lock
+                // hand test: the nested window reports positions, and this
+                // path used to ignore the lock).
+                let pos = self.constrain_motion(current, pos);
+                if pos != current {
+                    self.move_pointer(pos, event.time());
+                }
             }
             InputEvent::PointerButton { event, .. } => self.on_pointer_button::<I>(event),
             InputEvent::PointerAxis { event, .. } => self.on_pointer_axis::<I>(event),
@@ -167,7 +174,7 @@ impl Meridian {
 
         pointer.relative_motion(
             self,
-            focus.clone().zip(origin),
+            focus.zip(origin),
             &RelativeMotionEvent {
                 delta: event.delta(),
                 delta_unaccel: event.delta_unaccel(),
@@ -175,40 +182,43 @@ impl Meridian {
             },
         );
 
-        let mut target = self.clamp_to_outputs(current + event.delta());
-        if let (Some(surface), Some(origin)) = (&focus, origin) {
-            let mut locked = false;
-            let mut confined_out = false;
-            with_pointer_constraint(surface, &pointer, |constraint| match constraint.as_deref() {
-                Some(constraint) if !constraint.is_active() => {}
-                Some(PointerConstraint::Locked(_)) => locked = true,
-                Some(PointerConstraint::Confined(confine)) => {
-                    // Stay inside the app's region, or its surface when it
-                    // gave none.
-                    let local = (target - origin).to_i32_round();
-                    let inside = match confine.region() {
-                        Some(region) => region.contains(local),
-                        None => with_states(surface, |states| {
-                            states
-                                .data_map
-                                .get::<RendererSurfaceStateUserData>()
-                                .and_then(|data| data.lock().ok().and_then(|data| data.surface_size()))
-                                .is_some_and(|size| Rectangle::from_size(size).contains(local))
-                        }),
-                    };
-                    confined_out = !inside;
-                }
-                _ => {}
-            });
-            if locked || confined_out {
-                target = current;
-            }
-        }
+        let target = self.constrain_motion(current, self.clamp_to_outputs(current + event.delta()));
         if target == current {
             pointer.frame(self);
             return;
         }
         self.move_pointer(target, event.time());
+    }
+
+    /// Where the pointer may go when it wants to move from `current` to
+    /// `target`: nowhere while the app under it holds a pointer lock, and
+    /// only inside its region while the app confines it.
+    fn constrain_motion(&self, current: Point<f64, Logical>, target: Point<f64, Logical>) -> Point<f64, Logical> {
+        let Some(pointer) = self.seat.get_pointer() else { return target };
+        let (Some(surface), Some(origin)) = (pointer.current_focus(), self.surface_under(current).map(|(_, loc)| loc)) else {
+            return target;
+        };
+        let mut allowed = true;
+        with_pointer_constraint(&surface, &pointer, |constraint| match constraint.as_deref() {
+            Some(constraint) if !constraint.is_active() => {}
+            Some(PointerConstraint::Locked(_)) => allowed = false,
+            Some(PointerConstraint::Confined(confine)) => {
+                // Stay inside the app's region, or its surface when it gave none.
+                let local = (target - origin).to_i32_round();
+                allowed = match confine.region() {
+                    Some(region) => region.contains(local),
+                    None => with_states(&surface, |states| {
+                        states
+                            .data_map
+                            .get::<RendererSurfaceStateUserData>()
+                            .and_then(|data| data.lock().ok().and_then(|data| data.surface_size()))
+                            .is_some_and(|size| Rectangle::from_size(size).contains(local))
+                    }),
+                };
+            }
+            _ => {}
+        });
+        if allowed { target } else { current }
     }
 
     fn move_pointer(&mut self, pos: Point<f64, Logical>, time: InputTime) {
