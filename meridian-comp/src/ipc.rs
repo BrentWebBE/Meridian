@@ -56,10 +56,10 @@ impl Meridian {
         let id = self.ipc.next_client_id;
         self.ipc.next_client_id += 1;
 
-        // Greet the client with the current state.
-        if connection.send(&self.ipc_state()).is_err() {
-            return;
-        }
+        // Greet the client with the current state. If that fails the client
+        // may already have written a request and closed (a one-shot command);
+        // its request is still read below, then the close removes it.
+        let _ = connection.send(&self.ipc_state());
 
         // Watch a duplicate of the socket for incoming requests. The
         // `Connection` itself stays in `self.ipc.clients` so we can write to it.
@@ -115,7 +115,46 @@ impl Meridian {
                 let top = self.space.elements().next_back().cloned();
                 self.focus_window(top.as_ref());
             }
+            Request::DebugPointer { title, x, y, button, pressed } => self.debug_pointer(&title, x, y, button, pressed),
         }
+    }
+
+    /// Synthetic pointer input for tests, through the same code as a real
+    /// mouse. Compiled into development builds only: in a release build a
+    /// program on the IPC socket must never be able to click for you.
+    #[cfg(debug_assertions)]
+    fn debug_pointer(&mut self, title: &str, x: i32, y: i32, button: Option<u32>, pressed: bool) {
+        use smithay::backend::input::{ButtonState, InputTime};
+        let window = self.windows.iter().find(|window| {
+            window.toplevel().is_some_and(|toplevel| {
+                with_states(toplevel.wl_surface(), |states| {
+                    states
+                        .data_map
+                        .get::<XdgToplevelSurfaceData>()
+                        .and_then(|data| data.lock().ok().and_then(|data| data.title.clone()))
+                        .is_some_and(|t| t == title)
+                })
+            })
+        });
+        let Some(origin) = window.cloned().and_then(|window| self.space.element_location(&window)) else {
+            tracing::warn!("debug-pointer: no window titled {title:?}");
+            return;
+        };
+        let time = InputTime::now();
+        tracing::info!("debug-pointer {title:?} at {x},{y} button {button:?} pressed {pressed} (window at {origin:?})");
+        self.idle_note_activity();
+        let target: smithay::utils::Point<i32, smithay::utils::Logical> = origin + smithay::utils::Point::from((x, y));
+        self.move_pointer(target.to_f64(), time);
+        if let Some(button) = button {
+            let state = if pressed { ButtonState::Pressed } else { ButtonState::Released };
+            self.pointer_button(button, state, time);
+        }
+        self.queue_redraw("input");
+    }
+
+    #[cfg(not(debug_assertions))]
+    fn debug_pointer(&mut self, _title: &str, _x: i32, _y: i32, _button: Option<u32>, _pressed: bool) {
+        tracing::warn!("debug-pointer ignored: only development builds accept synthetic input");
     }
 
     /// Give a new window its id.

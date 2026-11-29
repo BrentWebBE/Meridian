@@ -593,13 +593,24 @@ already running on the real desktop. Two new tools fix that:
 
 | What | Command | Status |
 |---|---|---|
-| Menus close on an outside click | `scripts/nested-session.sh -- gnome-text-editor`, right-click, click outside | user: works, wants better design, UX and function (details to be agreed) |
-| Focus hand-over (activation) | `scripts/nested-session.sh test activation` | half automatic: a window without a click cannot take focus (PASS); the click part needs a person |
-| Shortcuts to a VM | `scripts/nested-session.sh test shortcuts` | needs a person |
-| Pointer lock | `scripts/nested-session.sh test pointer-lock` | needs a person; nested gives no raw motion, the real session does |
+| App menus (open, hover, click, close) | `scripts/protocol-check.sh` (menu) and Text Editor driven by synthetic input | PASS: automatic; in Text Editor hover highlights, a click runs the item (Check Spelling toggled) |
+| Focus hand-over (activation) | `scripts/nested-session.sh test activation` | user: PASS |
+| Shortcuts to a VM | `scripts/nested-session.sh test shortcuts` | user: PASS |
+| Pointer lock | `scripts/nested-session.sh test pointer-lock` | user: FAIL (pointer moved 221 and 412 times while locked); fixed in PR #19, re-test pending |
 | Input method | `scripts/nested-session.sh ime` (fcitx5 now installed) | needs a person; start-up checked: fcitx5 binds input-method-v2, no errors |
 | Cursor shapes | real session only | cannot be tested nested |
 | Flatpak security context | `flatpak run` any app inside a real Terra session | not tried |
+
+**Synthetic input for tests.** Development builds of the compositor accept
+a `debug-pointer` IPC request (move to a point in a named window, press or
+release a button) that goes through the same code as a real mouse. Release
+builds ignore it, so nothing on the IPC socket can click for you in a real
+session. With it, `meridian-testclient menu` checks app menus end to end.
+
+Two IPC bugs found while building it: a client that wrote a request and
+closed at once lost the request, twice over (the server bailed out when the
+greeting could not be sent, and it reported the close before parsing what
+had arrived). Both fixed; unit test added.
 
 Also changed after the first hand test: a pointer lock is released whenever
 keyboard focus moves to another window (Alt+Tab, Mod+Q, a space switch), and

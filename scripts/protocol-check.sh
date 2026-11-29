@@ -25,4 +25,18 @@ WAYLAND_DISPLAY=$display wayland-info 2>/dev/null | grep -c "interface: '" | sed
 
 kill "$comp"
 grep -E 'ERROR|panicked' "$out/comp.log" | head -5
+
+# App menus end to end: needs synthetic input, which only development builds
+# of the compositor accept (`cargo build -p meridian-comp`).
+if [ -x target/debug/meridian-comp ]; then
+    XDG_CONFIG_HOME="$out/config" ./target/debug/meridian-comp --winit > "$out/comp-debug.log" 2>&1 &
+    comp=$!
+    sleep 4
+    display=$(grep -o 'WAYLAND_DISPLAY=[a-z0-9-]*' "$out/comp-debug.log" | head -1 | cut -d= -f2)
+    printf '== menu\n'
+    WAYLAND_DISPLAY=$display timeout 30 ./target/release/meridian-testclient menu || fails=$((fails + 1))
+    kill "$comp"
+else
+    printf '== menu\nSKIP: no debug build of meridian-comp\n'
+fi
 exit "$fails"
