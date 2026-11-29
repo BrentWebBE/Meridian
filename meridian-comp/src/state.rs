@@ -424,6 +424,10 @@ impl Meridian {
         }
         let serial = SERIAL_COUNTER.next_serial();
         let Some(keyboard) = self.seat.get_keyboard() else { return };
+        // A locked pointer can only leave its window through the keyboard
+        // (Alt+Tab, Mod+Q, a space switch), so focus moving away releases it.
+        let new_surface = window.and_then(|w| w.toplevel().map(|t| t.wl_surface().clone()));
+        self.release_pointer_constraint_unless(new_surface.as_ref());
 
         match window {
             Some(window) => {
