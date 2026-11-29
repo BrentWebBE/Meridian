@@ -20,5 +20,9 @@ cairo-rs.workspace = true
 pango.workspace = true
 pangocairo.workspace = true
 anyhow.workspace = true
+# logind (lock before sleep) runs on a worker thread, see logind.rs.
+zbus.workspace = true
+async-channel.workspace = true
+futures-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

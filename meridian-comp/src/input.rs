@@ -37,6 +37,10 @@ impl Meridian {
     // `I: InputBackend` makes this generic: the same code handles events from
     // the host window (winit) and from real devices (libinput).
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
+        // Plugging a device in is not someone using the computer.
+        if !matches!(event, InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }) {
+            self.idle_note_activity();
+        }
         // Input usually changes what is on screen (at least the cursor).
         self.queue_redraw("input");
         match event {
@@ -76,7 +80,7 @@ impl Meridian {
             let is_super = matches!(handle.modified_sym(), Keysym::Super_L | Keysym::Super_R);
             if key_state == KeyState::Pressed {
                 state.super_tap = is_super && state.backend.mod_is_logo();
-            } else if is_super && state.super_tap && !state.lock.locked {
+            } else if is_super && state.super_tap && !state.lock.covers_screen() {
                 state.super_tap = false;
                 state.open_find_after_key = true;
             }
@@ -96,7 +100,7 @@ impl Meridian {
             let sym = handle.modified_sym().raw();
             let action = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 Some(KeyAction::ChangeVt((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32))
-            } else if state.lock.locked {
+            } else if state.lock.covers_screen() {
                 // Locked: no shortcuts, every key goes to the lock screen.
                 None
             } else {
@@ -176,7 +180,7 @@ impl Meridian {
         self.super_tap = false;
 
         // Locked: no window management, the click goes to the lock screen.
-        if self.lock.locked {
+        if self.lock.covers_screen() {
             pointer.button(
                 self,
                 &ButtonEvent {

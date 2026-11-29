@@ -392,7 +392,51 @@ impl Meridian {
             },
         );
 
+        if self.idle.screens_off {
+            // Do not light up a monitor while the screens are meant to be
+            // off: some monitors re-plug when they power down, and drawing
+            // here would wake them right back up.
+            self.tty_clear_surfaces();
+            return;
+        }
         self.tty_render(crtc);
+    }
+
+    /// Turn every monitor off by clearing its DRM state. The next frame we
+    /// draw turns it on again, in a single atomic commit.
+    fn tty_clear_surfaces(&mut self) {
+        let Backend::Tty(tty) = &mut self.backend else { return };
+        for surface in tty.surfaces.values_mut() {
+            if let Err(err) = surface.kms.with_compositor(|compositor| compositor.clear()) {
+                tracing::warn!("monitor {}: could not turn it off: {err}", surface.output.name());
+            }
+            surface.redraw = Redraw::Idle;
+        }
+    }
+
+    /// Screens off (idle) or back on. Turning on only needs a redraw, which
+    /// the caller queues.
+    pub fn backend_set_screens_on(&mut self, on: bool) {
+        match &self.backend {
+            Backend::Tty(tty) if !on && tty.active => self.tty_clear_surfaces(),
+            Backend::Tty(_) => {}
+            // Nested there is no monitor to power; the window just stays as it is.
+            Backend::Winit(_) => tracing::info!("screens {} (nested: nothing to power)", if on { "on" } else { "off" }),
+        }
+    }
+
+    /// After the system slept: forget frames that were in flight (their
+    /// VBlank never comes), look for monitor changes, and draw.
+    pub fn backend_reset_after_wake(&mut self) {
+        if let Backend::Tty(tty) = &mut self.backend {
+            for surface in tty.surfaces.values_mut() {
+                surface.redraw = Redraw::Idle;
+            }
+            if tty.active {
+                self.tty_scan_connectors();
+            }
+        }
+        self.queue_redraw("wake");
     }
 
     fn tty_disconnect(&mut self, crtc: crtc::Handle) {
@@ -487,8 +531,9 @@ impl Meridian {
         if surface.redraw != Redraw::Queued {
             return;
         }
-        if !tty.active {
-            // On another VT: forget the request, `ActivateSession` asks again.
+        if !tty.active || self.idle.screens_off {
+            // On another VT, or screens off: forget the request.
+            // `ActivateSession` or `set_screens_on(true)` asks again.
             surface.redraw = Redraw::Idle;
             return;
         }
@@ -498,7 +543,7 @@ impl Meridian {
             effects: &self.effects,
             focused,
             overview,
-            lock: self.lock.locked.then_some(self.lock.surfaces.as_slice()),
+            lock: self.lock.covers_screen().then_some(self.lock.surfaces.as_slice()),
             cursor: Some(CursorFrame {
                 status: &self.cursor_status,
                 image: &tty.cursor,

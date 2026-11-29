@@ -97,7 +97,7 @@ impl Meridian {
     fn ipc_handle(&mut self, request: Request) {
         // While locked, other programs cannot steer the desktop.
         // (`run_action` applies the same rule to actions.)
-        if self.lock.locked && !matches!(request, Request::Action(_)) {
+        if self.lock.covers_screen() && !matches!(request, Request::Action(_)) {
             return;
         }
         match request {
@@ -155,7 +155,7 @@ impl Meridian {
             overview: self.overview,
             theme: self.effects.theme().mood.name().to_string(),
             config_generation: self.config_generation,
-            locked: self.lock.locked,
+            locked: self.lock.covers_screen(),
             nested: matches!(self.backend, crate::backend::Backend::Winit(_)),
         }
     }
