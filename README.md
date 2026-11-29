@@ -212,7 +212,8 @@ Building needs `gtk4` and `gtk4-layer-shell` installed (`makepkg -s` does that).
 - The app menu in the bar is a stub; Displays, Network, Sound and Users in
   Settings are placeholders.
 - No animations except the auto-hide dock.
-- Popups do not close when you click outside them.
+- Screenshots work through Mod+Print only: there is no screen capture
+  protocol yet, so screen sharing in browsers and video calls does not work.
 
 ## License
 

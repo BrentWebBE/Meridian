@@ -18,7 +18,6 @@ use smithay::{
     wayland::{
         dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
         output::OutputHandler,
-        pointer_constraints::PointerConstraintsHandler,
         selection::{
             SelectionHandler,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
@@ -60,10 +59,6 @@ impl SeatHandler for Meridian {
         self.ipc_broadcast();
     }
 }
-
-// Required by Smithay for surfaces to receive pointer focus. Pointer locking
-// (used by games) is not advertised yet, so the defaults are enough.
-impl PointerConstraintsHandler for Meridian {}
 
 // Clipboard and drag-and-drop.
 impl SelectionHandler for Meridian {

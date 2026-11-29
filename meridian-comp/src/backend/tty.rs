@@ -23,7 +23,7 @@ use smithay::{
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
         },
         drm::{
-            DrmDevice, DrmDeviceFd, DrmEvent,
+            DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata as EventMetadata, DrmEventTime as DrmTime,
             compositor::FrameFlags,
             exporter::gbm::GbmFramebufferExporter,
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
@@ -47,20 +47,26 @@ use smithay::{
         },
         input::{Device as InputDevice, Libinput},
         rustix::fs::OFlags,
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
         wayland_server::backend::GlobalId,
     },
-    utils::DeviceFd,
+    desktop::utils::OutputPresentationFeedback,
+    input::pointer::CursorImageStatus,
+    utils::{Clock, DeviceFd, Monotonic},
+    wayland::presentation::Refresh,
 };
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
 use super::{Backend, CursorFrame, OutputElement, Scene, output_elements};
-use crate::{cursor::Cursor, state::Meridian};
+use crate::{cursor::CursorCache, state::Meridian};
 
 // Type aliases: short names for long generic types.
 type Allocator = GbmAllocator<DrmDeviceFd>;
 type Exporter = GbmFramebufferExporter<DrmDeviceFd>;
-type OutputManager = DrmOutputManager<Allocator, Exporter, (), DrmDeviceFd>;
-type KmsOutput = DrmOutput<Allocator, Exporter, (), DrmDeviceFd>;
+type OutputManager = DrmOutputManager<Allocator, Exporter, Option<OutputPresentationFeedback>, DrmDeviceFd>;
+/// The per-frame user data is the presentation-time feedback of the surfaces
+/// in that frame, answered when its VBlank arrives.
+type KmsOutput = DrmOutput<Allocator, Exporter, Option<OutputPresentationFeedback>, DrmDeviceFd>;
 
 /// Pixel formats we are willing to scan out, best first.
 const COLOR_FORMATS: &[Fourcc] = &[Fourcc::Argb8888, Fourcc::Abgr8888];
@@ -76,7 +82,7 @@ pub struct Tty {
     scanner: DrmScanner,
     /// One entry per active monitor.
     surfaces: HashMap<crtc::Handle, Surface>,
-    cursor: Cursor,
+    cursor: CursorCache,
     /// False while the user is on another VT; we must not touch the GPU then.
     active: bool,
 }
@@ -182,9 +188,9 @@ pub fn init(event_loop: &EventLoop<'static, Meridian>) -> anyhow::Result<Tty> {
         .map_err(|err| anyhow::anyhow!("failed to watch the session: {err}"))?;
 
     handle
-        .insert_source(drm_events, |event, _, state| match event {
+        .insert_source(drm_events, |event, metadata, state| match event {
             // VBlank: the monitor finished showing our last frame.
-            DrmEvent::VBlank(crtc) => state.tty_vblank(crtc),
+            DrmEvent::VBlank(crtc) => state.tty_vblank(crtc, metadata.take()),
             DrmEvent::Error(err) => tracing::error!("DRM error: {err}"),
         })
         .map_err(|err| anyhow::anyhow!("failed to watch DRM events: {err}"))?;
@@ -208,7 +214,7 @@ pub fn init(event_loop: &EventLoop<'static, Meridian>) -> anyhow::Result<Tty> {
         drm,
         scanner: DrmScanner::new(),
         surfaces: HashMap::new(),
-        cursor: Cursor::load(),
+        cursor: CursorCache::new(),
         active: true,
     })
 }
@@ -476,12 +482,35 @@ impl Meridian {
     }
 
     /// The monitor has shown our frame.
-    fn tty_vblank(&mut self, crtc: crtc::Handle) {
+    fn tty_vblank(&mut self, crtc: crtc::Handle, metadata: Option<EventMetadata>) {
         let Backend::Tty(tty) = &mut self.backend else { return };
         let Some(surface) = tty.surfaces.get_mut(&crtc) else { return };
 
-        if let Err(err) = surface.kms.frame_submitted() {
-            tracing::warn!("frame bookkeeping failed: {err}");
+        match surface.kms.frame_submitted() {
+            // Tell video players exactly when their frame reached the screen:
+            // the kernel's VBlank time (CLOCK_MONOTONIC) and sequence number.
+            Ok(Some(Some(mut feedback))) => {
+                let now = Clock::<Monotonic>::new().now();
+                let (time, sequence) = match metadata {
+                    Some(EventMetadata { time: DrmTime::Monotonic(time), sequence }) => (time.into(), sequence as u64),
+                    _ => (now, 0),
+                };
+                let refresh = surface
+                    .output
+                    .current_mode()
+                    .map(|mode| Refresh::fixed(Duration::from_secs_f64(1000.0 / mode.refresh.max(1) as f64)))
+                    .unwrap_or(Refresh::Unknown);
+                feedback.presented::<_, Monotonic>(
+                    time,
+                    refresh,
+                    sequence,
+                    wp_presentation_feedback::Kind::Vsync
+                        | wp_presentation_feedback::Kind::HwClock
+                        | wp_presentation_feedback::Kind::HwCompletion,
+                );
+            }
+            Ok(_) => {}
+            Err(err) => tracing::warn!("frame bookkeeping failed: {err}"),
         }
         let again = matches!(surface.redraw, Redraw::WaitingForVblank { again: true });
         surface.redraw = Redraw::Idle;
@@ -517,6 +546,12 @@ impl Meridian {
 
     /// Draw one monitor. Only runs when a redraw is queued for it.
     fn tty_render(&mut self, crtc: crtc::Handle) {
+        // Update which windows are on which output before drawing. Without this a
+        // window opened since the last frame is drawn but not yet "on" the
+        // output, so it gets no frame callback and no presentation feedback for
+        // its first frame and can stall until something else redraws (found
+        // with meridian-testclient in step 6).
+        self.space.refresh();
         let frame_started = self.stats.start_frame();
         let pointer_location = self.seat.get_pointer().map(|p| p.current_location()).unwrap_or_default();
         let background = self.effects.theme().sky.to_array();
@@ -546,7 +581,11 @@ impl Meridian {
             lock: self.lock.covers_screen().then_some(self.lock.surfaces.as_slice()),
             cursor: Some(CursorFrame {
                 status: &self.cursor_status,
-                image: &tty.cursor,
+                // Apps ask for a named cursor (cursor-shape-v1) or none at all.
+                image: tty.cursor.get(match &self.cursor_status {
+                    CursorImageStatus::Named(icon) => *icon,
+                    _ => smithay::input::pointer::CursorIcon::Default,
+                }),
                 location: pointer_location,
             }),
         };
@@ -566,7 +605,11 @@ impl Meridian {
         {
             // `is_empty`: nothing changed since the last frame, nothing to show.
             Ok(frame) if frame.is_empty => false,
-            Ok(_) => match surface.kms.queue_frame(()) {
+            Ok(frame) => match surface.kms.queue_frame(Some(crate::state::take_presentation_feedback(
+                &self.space,
+                &surface.output,
+                &frame.states,
+            ))) {
                 Ok(()) => true,
                 Err(err) => {
                     tracing::warn!("could not queue frame: {err}");

@@ -25,6 +25,7 @@ mod layout;
 mod lock;
 mod logind;
 mod overview;
+mod protocols;
 mod state;
 mod stats;
 

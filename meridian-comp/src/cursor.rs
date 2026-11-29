@@ -5,6 +5,7 @@ use std::io::Read;
 
 use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
+    input::pointer::CursorIcon,
     utils::{Logical, Point, Transform},
 };
 
@@ -20,12 +21,42 @@ pub struct Cursor {
     pub hotspot: Point<i32, Logical>,
 }
 
+/// Cursor images by name (cursor-shape-v1), each loaded from the theme the
+/// first time it is asked for. A name the theme lacks gets the arrow.
+pub struct CursorCache {
+    default: Cursor,
+    named: std::collections::HashMap<CursorIcon, Option<Cursor>>,
+}
+
+impl CursorCache {
+    pub fn new() -> Self {
+        Self { default: Cursor::load(), named: std::collections::HashMap::new() }
+    }
+
+    pub fn get(&mut self, icon: CursorIcon) -> &Cursor {
+        if icon == CursorIcon::Default {
+            return &self.default;
+        }
+        let entry = self.named.entry(icon).or_insert_with(|| {
+            std::iter::once(icon.name())
+                .chain(icon.alt_names().iter().copied())
+                .find_map(load_themed_icon)
+                .map(Cursor::from_image)
+        });
+        entry.as_ref().unwrap_or(&self.default)
+    }
+}
+
 impl Cursor {
     pub fn load() -> Self {
         let image = load_themed().unwrap_or_else(|| {
             tracing::warn!("no cursor theme found, using a built-in arrow");
             fallback_arrow()
         });
+        Self::from_image(image)
+    }
+
+    fn from_image(image: xcursor::parser::Image) -> Self {
 
         let buffer = MemoryRenderBuffer::from_slice(
             &image.pixels_rgba,
@@ -42,9 +73,14 @@ impl Cursor {
 }
 
 fn load_themed() -> Option<xcursor::parser::Image> {
+    load_themed_icon("default").or_else(|| load_themed_icon("left_ptr"))
+}
+
+/// One cursor from the theme in `XCURSOR_THEME`, by name.
+fn load_themed_icon(name: &str) -> Option<xcursor::parser::Image> {
     let theme_name = std::env::var("XCURSOR_THEME").unwrap_or_else(|_| "default".into());
     let theme = xcursor::CursorTheme::load(&theme_name);
-    let path = theme.load_icon("default").or_else(|| theme.load_icon("left_ptr"))?;
+    let path = theme.load_icon(name)?;
 
     let mut bytes = Vec::new();
     std::fs::File::open(path).ok()?.read_to_end(&mut bytes).ok()?;
