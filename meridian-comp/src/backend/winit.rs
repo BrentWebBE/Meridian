@@ -118,6 +118,12 @@ pub fn attach(
             // The host is ready for a frame we asked for (`queue_redraw`).
             // Nothing is drawn unless something asked.
             WinitEvent::Redraw => {
+                // Update which windows are on which output before drawing. Without this a
+                // window opened since the last frame is drawn but not yet "on" the
+                // output, so it gets no frame callback and no presentation feedback for
+                // its first frame and can stall until something else redraws (found
+                // with meridian-testclient in step 6).
+                state.space.refresh();
                 // Computed first: these borrow all of `state`, which is not
                 // possible once `state.backend` is borrowed mutably below.
                 let frame_started = state.stats.start_frame();
@@ -164,25 +170,34 @@ pub fn attach(
                         if changed || force {
                             damage_tracker
                                 .render_output(renderer, &mut framebuffer, 0, &elements, background)
-                                .map(|_| true)
+                                .map(|result| Some(result.states))
                                 .map_err(|err| err.to_string())
                         } else {
-                            Ok(false)
+                            Ok(None)
                         }
                     }
                     Err(err) => Err(err.to_string()),
                 };
 
                 let shown = match rendered {
-                    Ok(true) => {
+                    Ok(Some(states)) => {
                         // Tell the host the whole window may have changed.
                         // It is only a hint, and always correct.
                         if let Err(err) = winit.graphics.submit(Some(&[Rectangle::from_size(size)])) {
                             tracing::warn!("failed to present the frame: {err}");
                         }
+                        // Nested we do not know when the host shows the
+                        // frame; "now, refresh unknown" is the honest answer.
+                        let mut feedback = crate::state::take_presentation_feedback(&state.space, &output, &states);
+                        feedback.presented::<_, smithay::utils::Monotonic>(
+                            smithay::utils::Clock::<smithay::utils::Monotonic>::new().now(),
+                            smithay::wayland::presentation::Refresh::Unknown,
+                            0,
+                            smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind::empty(),
+                        );
                         true
                     }
-                    Ok(false) => false,
+                    Ok(None) => false,
                     Err(err) => {
                         tracing::warn!("failed to render the frame: {err}");
                         false

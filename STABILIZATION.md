@@ -503,6 +503,102 @@ All **UNVERIFIED**, real session only:
 - Hybrid GPU: the external monitor on the NVIDIA GPU is still dark in the
   TTY backend (single GPU); not part of this step.
 
+## Step 6: protocol coverage
+
+Status: 12 protocols added and the popup grab written; two checked
+end-to-end from a test client, the rest only advertised (commands below).
+
+### Coverage (globals advertised, nested, `wayland-info`)
+
+niri v26.04 and cosmic-comp epoch-1.11.0 were built from source and listed
+the same way, as reference. Before this step we advertised 18 globals, niri
+40, cosmic-comp 57. Now 30.
+
+| Protocol | Before | Now | niri | cosmic | Why it matters |
+|---|---|---|---|---|---|
+| xdg-shell popup grabs | no | yes | yes | yes | menus close on an outside click |
+| xdg-activation-v1 | no | yes | yes | yes | links and notifications focus the right window |
+| wp-presentation | no | yes | yes | yes | video players time their frames |
+| cursor-shape-v1 | no | yes | yes | yes | apps name a cursor; real session draws it |
+| pointer-constraints-v1 | no | yes | yes | yes | pointer lock: games, Blender, VMs, browsers |
+| relative-pointer-v1 | no | yes | yes | no | raw mouse motion for the same apps |
+| keyboard-shortcuts-inhibit-v1 | no | yes | yes | yes | VMs and remote desktops get every key |
+| text-input-v3 / input-method-v2 | no | yes | yes | yes | input methods (fcitx5, ibus) |
+| xdg-foreign-v2 | no | yes | yes | yes | portal dialogs attach to the app window |
+| single-pixel-buffer-v1 | no | yes | no | yes | cheap solid surfaces (GTK) |
+| security-context-v1 | no | yes | yes | yes | sandboxed apps lose privileged protocols |
+| fractional-scale-v1 | no | no | yes | yes | needs fractional output scaling first |
+| image-copy-capture / screencopy | no | no | wlr | ext | screenshots and screen sharing: own step |
+| output-management (wlr) | no | no | yes | yes | display tools (kanshi, wdisplays) |
+| foreign-toplevel-list / wlr | no | no | yes | ext | task bars; our dock uses IPC |
+| ext-workspace-v1 | no | no | yes | yes | workspace widgets; our bar uses IPC |
+| pointer-gestures, tablet-v2 | no | no | yes | yes | touchpad pinch in apps, drawing tablets |
+| virtual keyboard / pointer | no | no | yes | partly | automation; privileged, deliberately left out |
+
+Policies, written after reading niri's handlers (REFERENCE.md):
+
+- **Popup grab** only for the window that has the keyboard, or for a shell
+  surface (bar menus); otherwise the popup is dismissed. Never while locked.
+- **Activation** only for a token whose serial is no older than the app's
+  last keyboard or pointer focus, and within 10 s. Tokens without a serial
+  ("urgent") are refused: there is no urgency indicator yet.
+- **Shortcuts inhibit** granted at once; Ctrl+Alt+F-keys still switch VT.
+- **Security context**: clients on a sandbox socket do not see layer shell,
+  session lock, data control (both), input method, or the security-context
+  manager itself. Before this step every app, sandboxed or not, could read
+  the clipboard through data-control and lock the session.
+
+### Bug found: a new window's first frame
+
+`space.refresh()` ran only at the end of `after_frame`, after drawing. A
+window opened since the previous frame was drawn but not yet known to be on
+the output, so its first frame got **no frame callback and no presentation
+feedback**. A client that waits for the callback stalled until something
+else caused a redraw (5 s in the test). Found with the new test client
+(server trace: the commit arrived, a frame was drawn, nothing was sent back).
+Fix: refresh the space right before drawing, in both backends. This may be
+part of the open finding "18 to 23 ms frames when windows open"; that is
+**UNVERIFIED** (it needs a frame-time measurement in the real session).
+
+### Verification (nested)
+
+| Check | Result |
+|---|---|
+| `scripts/protocol-check.sh`: security context | PASS: sandboxed client sees 24 globals (normal socket 30); none of the 6 privileged ones |
+| `scripts/protocol-check.sh`: presentation | PASS: 5/5 frames presented (refresh 0 = unknown, correct nested). FAIL before the `space.refresh` fix |
+| Globals (`wayland-info`) | 18 -> 30 |
+| 20 lock/unlock cycles | PASS: 20/20; PSS 63.6 -> 63.7 MB; fds 33 -> 33 |
+| Idle, 60 s, compositor only | 0.00% CPU, 0.1 wakeups/s, PSS 64.1 MB |
+| Tests / clippy | 44 pass / clean |
+
+Baseline PSS is about 5 MB higher than in step 5 (58.9 to 63.6 MB, one run
+each). Plausibly the new protocol state; not investigated further.
+
+`meridian-testclient` is a new development-only crate (not packaged). It
+drives protocols from the client side and is the start of step 7's
+client-server tests.
+
+### Not done or not verified
+
+**UNVERIFIED**: these need real input or software that is not installed.
+Nested mode works for the first four: run `meridian-comp --winit` and use
+the window by hand.
+
+- Popup grab: right-click in a GTK app (`gnome-text-editor`), then click
+  outside the menu; the menu must close and the click must not reach the
+  window behind it.
+- Activation: with Firefox open behind another window, run
+  `xdg-open https://example.org` from a terminal; Firefox must come to the front.
+- Pointer lock: a browser page using the Pointer Lock API, or Blender's
+  continuous grab; the pointer must stay put while the view turns.
+- Shortcuts inhibit: in `gnome-boxes` or `remmina` with keyboard grab on,
+  Mod+Q must go to the guest, not close the window.
+- Cursor shapes (real session only, nested the host draws the cursor):
+  hover a link in a GTK 4 app; the hand cursor must appear.
+- Input method: needs `fcitx5` (not installed); `GTK_IM_MODULE=wayland`.
+- Flatpak with a real security context: `flatpak run` any app inside Terra,
+  then `WAYLAND_DEBUG=1` should show no `zwlr_layer_shell_v1` bind.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.
@@ -510,8 +606,11 @@ Ranked by expected user impact; re-ranked as measurements come in.
 1. The real session has never run on hardware. Its render loop, the systemd
    session, every session unit and the logout path are unverified.
 2. No screenshot or screencast portal (step 3).
-3. Occasional 18 to 23 ms frames when windows open (step 2).
+3. Occasional 18 to 23 ms frames when windows open (step 2). Step 6 fixed
+   a missing first-frame callback for new windows that may be the cause; unmeasured.
 4. Lock screen unlock path never tested with a real password.
-5. Popups do not close on an outside click; several protocols missing (0.7).
+5. Popup grabs, activation, pointer lock, shortcut inhibit and input
+   methods are written but untested by hand (step 6). Screen capture,
+   output management and fractional scaling are still missing.
 6. Tray menus, notification action clicks and the polkit agent are untested.
 7. Idle, sleep and lock-before-suspend are written but never run in a real session (step 5).

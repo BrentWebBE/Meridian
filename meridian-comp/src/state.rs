@@ -45,7 +45,18 @@ use smithay::{
             primary_selection::PrimarySelectionState, wlr_data_control::DataControlState as WlrDataControlState,
         },
         viewporter::ViewporterState,
+        cursor_shape::CursorShapeManagerState,
         idle_inhibit::IdleInhibitManagerState,
+        input_method::InputMethodManagerState,
+        keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
+        pointer_constraints::PointerConstraintsState,
+        presentation::PresentationState,
+        relative_pointer::RelativePointerManagerState,
+        security_context::SecurityContextState,
+        single_pixel_buffer::SinglePixelBufferState,
+        text_input::TextInputManagerState,
+        xdg_activation::XdgActivationState,
+        xdg_foreign::XdgForeignState,
         idle_notify::IdleNotifierState,
         session_lock::SessionLockManagerState,
         shell::{
@@ -63,6 +74,7 @@ use crate::{
     effects::Effects,
     grabs::ResizeState,
     idle::Idle,
+    protocols::is_privileged_ok,
     lock::Lock,
     stats::{self, Stats},
     ipc::IpcServer,
@@ -160,6 +172,20 @@ pub struct Meridian {
     pub wlr_data_control_state: WlrDataControlState,
     pub ext_data_control_state: ExtDataControlState,
     pub _viewporter_state: ViewporterState,
+    pub activation_state: XdgActivationState,
+    pub shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
+    pub foreign_state: XdgForeignState,
+    /// States we never touch again; kept so their globals stay advertised.
+    _globals: (
+        CursorShapeManagerState,
+        PointerConstraintsState,
+        RelativePointerManagerState,
+        TextInputManagerState,
+        InputMethodManagerState,
+        SinglePixelBufferState,
+        SecurityContextState,
+        PresentationState,
+    ),
 
     /// A seat is one set of input devices (keyboard + pointer) and its focus.
     pub seat: Seat<Self>,
@@ -179,13 +205,14 @@ impl Meridian {
         // xdg_shell: turns surfaces into desktop windows ("toplevels") and popups.
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         // wlr-layer-shell: bar, dock and other desktop surfaces (handlers/layer_shell.rs).
-        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
+        // Privileged: sandboxed apps cannot put surfaces above other windows.
+        let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, is_privileged_ok);
         // xdg-decoration: lets clients hand the title bar over to us (decorations.rs).
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         // ext-session-lock: lets the lock screen program lock the session (lock.rs).
-        // The filter decides which clients may see the protocol: all of them,
-        // as locking can only take access away.
-        let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_client| true);
+        // The filter decides which clients may see the protocol: all but
+        // sandboxed apps, which have no business locking the session.
+        let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, is_privileged_ok);
         // ext-idle-notify-v1: tells programs when the user is away.
         let idle_notifier_state = IdleNotifierState::new(&dh, event_loop.handle());
         // zwp-idle-inhibit-v1: lets a video player keep the screens on.
@@ -205,12 +232,27 @@ impl Meridian {
         // clipboard manager read and re-offer selections, so that copied
         // text survives the app it was copied from.
         let wlr_data_control_state =
-            WlrDataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_client| true);
+            WlrDataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), is_privileged_ok);
         let ext_data_control_state =
-            ExtDataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_client| true);
+            ExtDataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), is_privileged_ok);
         // viewporter: clients crop and scale their buffers. Required by
         // xwayland-satellite and used by video players.
         let viewporter_state = ViewporterState::new::<Self>(&dh);
+        // Step 6 protocols, see protocols.rs.
+        let activation_state = XdgActivationState::new::<Self>(&dh);
+        let _cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
+        let _pointer_constraints_state = PointerConstraintsState::new::<Self>(&dh);
+        let _relative_pointer_state = RelativePointerManagerState::new::<Self>(&dh);
+        let shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
+        let _text_input_state = TextInputManagerState::new::<Self>(&dh);
+        let _input_method_state = InputMethodManagerState::new::<Self, _>(&dh, is_privileged_ok);
+        let foreign_state = XdgForeignState::new::<Self>(&dh);
+        let _single_pixel_state = SinglePixelBufferState::new::<Self>(&dh);
+        let _security_context_state = SecurityContextState::new::<Self, _>(&dh, is_privileged_ok);
+        // wp_presentation: tells video players exactly when a frame was shown.
+        // Timestamps come from CLOCK_MONOTONIC, like DRM's VBlank times.
+        use smithay::utils::ClockSource;
+        let _presentation_state = PresentationState::new::<Self>(&dh, smithay::utils::Monotonic::ID as u32);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, backend.seat_name());
@@ -282,6 +324,19 @@ impl Meridian {
             wlr_data_control_state,
             ext_data_control_state,
             _viewporter_state: viewporter_state,
+            activation_state,
+            shortcuts_inhibit_state,
+            foreign_state,
+            _globals: (
+                _cursor_shape_state,
+                _pointer_constraints_state,
+                _relative_pointer_state,
+                _text_input_state,
+                _input_method_state,
+                _single_pixel_state,
+                _security_context_state,
+                _presentation_state,
+            ),
             seat,
         })
     }
@@ -1083,9 +1138,33 @@ fn init_wayland_socket(
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    /// Set for clients of a sandbox (Flatpak) socket, see protocols.rs.
+    pub security_context: Option<smithay::wayland::security_context::SecurityContext>,
 }
 
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
 }
+
+/// Collect the presentation-time requests of every surface shown on
+/// `output` in the frame just drawn. The backend reports the time the
+/// frame actually reached the screen.
+pub fn take_presentation_feedback(
+space: &Space<Window>,
+    output: &Output,
+    states: &smithay::backend::renderer::element::RenderElementStates,
+) -> smithay::desktop::utils::OutputPresentationFeedback {
+    use smithay::desktop::utils::{OutputPresentationFeedback, surface_presentation_feedback_flags_from_states};
+    let mut feedback = OutputPresentationFeedback::new(output);
+    let primary = |_: &WlSurface, _: &_| Some(output.clone());
+    let flags = |surface: &WlSurface, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states);
+    for window in space.elements_for_output(output) {
+        window.take_presentation_feedback(&mut feedback, primary, flags);
+    }
+    for layer in layer_map_for_output(output).layers() {
+        layer.take_presentation_feedback(&mut feedback, primary, flags);
+    }
+    feedback
+}
+

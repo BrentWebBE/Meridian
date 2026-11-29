@@ -9,9 +9,14 @@ use smithay::{
     },
     input::{
         keyboard::{FilterResult, Keysym, keysyms},
-        pointer::{AxisFrame, ButtonEvent, GrabStartData, MotionEvent},
+        pointer::{AxisFrame, ButtonEvent, GrabStartData, MotionEvent, RelativeMotionEvent},
     },
-    utils::{Logical, Point, SERIAL_COUNTER},
+    backend::renderer::utils::RendererSurfaceStateUserData,
+    utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
+    wayland::{
+        compositor::with_states,
+        pointer_constraints::{PointerConstraint, with_pointer_constraint},
+    },
 };
 
 use crate::{
@@ -47,11 +52,7 @@ impl Meridian {
             InputEvent::Keyboard { event, .. } => self.on_key::<I>(event),
             // Real mice report movement ("3 px right"), the nested window
             // reports positions ("at 40%, 60% of the window").
-            InputEvent::PointerMotion { event, .. } => {
-                let Some(pointer) = self.seat.get_pointer() else { return };
-                let pos = self.clamp_to_outputs(pointer.current_location() + event.delta());
-                self.move_pointer(pos, event.time());
-            }
+            InputEvent::PointerMotion { event, .. } => self.on_relative_motion::<I>(event),
             InputEvent::PointerMotionAbsolute { event, .. } => {
                 let Some(area) = self.output_area() else { return };
                 let pos = event.position_transformed(area.size) + area.loc.to_f64();
@@ -103,6 +104,10 @@ impl Meridian {
             } else if state.lock.covers_screen() {
                 // Locked: no shortcuts, every key goes to the lock screen.
                 None
+            } else if state.shortcuts_inhibited() {
+                // A VM or remote desktop asked for every key
+                // (keyboard-shortcuts-inhibit-v1). Ctrl+Alt+F-keys above still work.
+                None
             } else {
                 // `raw_syms` is the key without Shift applied, so "Mod+Shift+E"
                 // matches on `e` plus the Shift modifier.
@@ -151,13 +156,68 @@ impl Meridian {
         (x, y).into()
     }
 
+    /// A real mouse moved by some amount. Apps that asked
+    /// (relative-pointer-v1) get the raw amount, even while the pointer is
+    /// locked; then the pointer moves, unless a pointer constraint says no.
+    fn on_relative_motion<I: InputBackend>(&mut self, event: I::PointerMotionEvent) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        let current = pointer.current_location();
+        let focus = pointer.current_focus();
+        let origin = self.surface_under(current).map(|(_, loc)| loc);
+
+        pointer.relative_motion(
+            self,
+            focus.clone().zip(origin),
+            &RelativeMotionEvent {
+                delta: event.delta(),
+                delta_unaccel: event.delta_unaccel(),
+                time: event.time(),
+            },
+        );
+
+        let mut target = self.clamp_to_outputs(current + event.delta());
+        if let (Some(surface), Some(origin)) = (&focus, origin) {
+            let mut locked = false;
+            let mut confined_out = false;
+            with_pointer_constraint(surface, &pointer, |constraint| match constraint.as_deref() {
+                Some(constraint) if !constraint.is_active() => {}
+                Some(PointerConstraint::Locked(_)) => locked = true,
+                Some(PointerConstraint::Confined(confine)) => {
+                    // Stay inside the app's region, or its surface when it
+                    // gave none.
+                    let local = (target - origin).to_i32_round();
+                    let inside = match confine.region() {
+                        Some(region) => region.contains(local),
+                        None => with_states(surface, |states| {
+                            states
+                                .data_map
+                                .get::<RendererSurfaceStateUserData>()
+                                .and_then(|data| data.lock().ok().and_then(|data| data.surface_size()))
+                                .is_some_and(|size| Rectangle::from_size(size).contains(local))
+                        }),
+                    };
+                    confined_out = !inside;
+                }
+                _ => {}
+            });
+            if locked || confined_out {
+                target = current;
+            }
+        }
+        if target == current {
+            pointer.frame(self);
+            return;
+        }
+        self.move_pointer(target, event.time());
+    }
+
     fn move_pointer(&mut self, pos: Point<f64, Logical>, time: InputTime) {
         let under = self.surface_under(pos);
         let Some(pointer) = self.seat.get_pointer() else { return };
 
         pointer.motion(
             self,
-            under,
+            under.clone(),
             &MotionEvent {
                 location: pos,
                 serial: SERIAL_COUNTER.next_serial(),
@@ -166,6 +226,11 @@ impl Meridian {
         );
         // Wayland groups pointer events into frames; this ends the group.
         pointer.frame(self);
+
+        // Entering a surface that asked to lock or confine the pointer.
+        if let Some((surface, _)) = under {
+            self.maybe_activate_constraint(&surface, &pointer);
+        }
     }
 
     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {

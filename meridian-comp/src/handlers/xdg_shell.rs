@@ -1,8 +1,14 @@
 //! xdg_shell: application windows ("toplevels") and popups (menus, tooltips).
 
 use smithay::{
-    desktop::{PopupKind, Window, find_popup_root_surface, get_popup_toplevel_coords},
-    input::{Seat, pointer::GrabStartData},
+    desktop::{
+        PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, Window,
+        find_popup_root_surface, get_popup_toplevel_coords,
+    },
+    input::{
+        Seat,
+        pointer::{Focus, GrabStartData},
+    },
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::{
@@ -130,7 +136,47 @@ impl XdgShellHandler for Meridian {
     }
 
     // Popup grabs (menus that close when you click elsewhere) come later.
-    fn grab(&mut self, _surface: PopupSurface, _seat: WlSeat, _serial: Serial) {}
+    /// A menu wants the input: clicks outside it close it, keys go to it.
+    ///
+    /// Reference: niri 26.04 `handlers/xdg_shell.rs` (`grab`). A grab is only
+    /// granted to the window that has the keyboard, or to a shell surface
+    /// (bar menus); otherwise the popup is dismissed at once, so a window in
+    /// the background cannot steal input by opening a menu. Never while
+    /// locked. An existing grab from a different click wins.
+    fn grab(&mut self, surface: PopupSurface, _seat: WlSeat, serial: Serial) {
+        let popup = PopupKind::Xdg(surface);
+        let Ok(root) = find_popup_root_surface(&popup) else { return };
+
+        let allowed = !self.lock.covers_screen()
+            && (self.focused_surface.as_ref() == Some(&root) || crate::protocols::is_layer_surface(self, &root));
+        if !allowed {
+            let _ = PopupManager::dismiss_popup(&root, &popup);
+            return;
+        }
+
+        let seat = self.seat.clone();
+        let Ok(mut grab) = self.popups.grab_popup(root, popup, &seat, serial) else { return };
+
+        if let Some(keyboard) = seat.get_keyboard() {
+            if keyboard.is_grabbed()
+                && !(keyboard.has_grab(serial) || keyboard.has_grab(grab.previous_serial().unwrap_or(serial)))
+            {
+                grab.ungrab(PopupUngrabStrategy::All);
+                return;
+            }
+            keyboard.set_focus(self, grab.current_grab(), serial);
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+        }
+        if let Some(pointer) = seat.get_pointer() {
+            if pointer.is_grabbed()
+                && !(pointer.has_grab(serial) || pointer.has_grab(grab.previous_serial().unwrap_or_else(|| grab.serial())))
+            {
+                grab.ungrab(PopupUngrabStrategy::All);
+                return;
+            }
+            pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+        }
+    }
 }
 
 /// Returns the data of the click identified by `serial`, if that click landed

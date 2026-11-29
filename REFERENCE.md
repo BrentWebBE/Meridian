@@ -36,6 +36,9 @@ where to look.
 | Resume after sleep | issue #2096 (frame callbacks stop after resume) | `on_session_event` | Reset every output's draw cycle on wake (Step 5) |
 | Session lock | `cosmic-comp/src/wayland/handlers/session_lock.rs`; `cosmic-greeter/src/locker.rs` | `niri/src/niri.rs` lock state | Blank the screen from the moment a lock is requested (Step 5) |
 | Session and supervision (`packaging/session`, units) | `cosmic-session` (process supervisor, unlimited restarts, exponential backoff, `cosmic-session.target`) | `niri-session`, `resources/niri.service` | Candidate for Step 7 review |
+| Popup grabs | `cosmic-comp/src/wayland/handlers/xdg_shell/popup.rs` | `handlers/xdg_shell.rs` (`grab`) | Grab only for the focused window or a shell surface, otherwise dismiss; never while locked; do not override another grab (Step 6) |
+| xdg-activation | `cosmic-comp/src/wayland/handlers/xdg_activation.rs` | `handlers/mod.rs` (`token_created`, `request_activation`) | Serial no older than last focus; 10 s token lifetime (Step 6) |
+| Security context | `cosmic-comp/src/wayland/handlers/security_context.rs` | `handlers/mod.rs`, privileged global filters | Tag clients per socket; hide privileged globals (Step 6) |
 | Top bar, tray | `cosmic-panel`, `cosmic-applets/cosmic-applet-status-area` | — | |
 | Dock auto-hide | `cosmic-panel-config` `AutoHide`, `AutoHideBehavior`; issue #656 | — | |
 | Find | `cosmic-launcher` + `pop-launcher` plugins (apps, files, calc, windows) | — | |

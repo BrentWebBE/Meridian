@@ -1,0 +1,12 @@
+[package]
+name = "meridian-testclient"
+description = "Test client that checks compositor protocols from the client side (development tool, not packaged)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
