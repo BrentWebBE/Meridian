@@ -617,6 +617,53 @@ keyboard focus moves to another window (Alt+Tab, Mod+Q, a space switch), and
 only the window with the keyboard can lock the pointer. Without this a game
 that locks the pointer could leave you with no way to move it out.
 
+### Window menu and focus (follow-up, 2026-11-30)
+
+The hand test's "menus need work" turned out to be the bar's fake app menu
+(File, Edit, View, Window labels that did nothing). App menus inside apps
+were verified working with synthetic input (Text Editor: hover highlights,
+a click toggles Check Spelling). The owner chose a **window menu**: click
+the app name in the bar for New Window (when the app's desktop file offers
+it), Minimize, Maximize/Restore, Move to Space, Close. Each action names its
+window by id (`Request::Window`), because the menu holds the keyboard when
+an item is clicked.
+
+Bugs found while driving it with synthetic input, all fixed:
+
+| Bug | Effect | Fix |
+|---|---|---|
+| Menus of the bar, dock and Find were never kept on screen | the window menu opened partly off the left edge | unconstrain layer-shell popups when their parent is set |
+| Window menus were kept on the first monitor only | wrong place on a second monitor | use the window's own monitor |
+| A closed menu kept the keyboard until the next input event | after Minimize or Close from a menu, no window had focus | on popup destroy, end the stale grab and refocus |
+| Focus on the bar or dock (which never type) stayed there | same symptom after any bar menu | hand focus back to the top window |
+| "Focused window" was empty while a menu or the bar had the keyboard | the bar hid the app name while its own menu was open | resolve menus to their window; keep the last shown window |
+| The bar rebuilt an open menu on every state change | could keep GTK from finishing the close | apply updates once the menu has closed |
+| Bar aborted when the session bus went away | crash at logout or bus restart | own the tray name with a RequestName call, not gio-rs's name-lost callback |
+| Nested mode never passed cursor shapes to the host | no pointer change in the dev window | pass named cursors to the host window |
+
+Verification (nested, debug compositor, synthetic input, Text Editor plus
+the bar): hover shows the highlight and tooltip; the menu opens fully on
+screen, solid Terra panel; New Window opens a second window that gets focus;
+Minimize gives focus to the other window within 1 ms of the menu closing;
+the reopened menu says Restore after Maximize; Move to Space 2 moves the
+window and nothing on space 1 is reported focused; the tray name is owned
+and nothing panics when the session bus ends. `scripts/protocol-check.sh`
+(security context, presentation, menu) PASS; 20 lock/unlock cycles 20/20;
+45 tests pass; clippy clean.
+
+Not explained: one early run showed the menu open before the click and no
+window drawn; it did not reproduce in eight later runs. Smithay logs
+"surface missing from known popups" once per menu opening (GTK re-grabbing a
+reused popup surface); harmless in every run here, related to cosmic-panel
+issue #663.
+
+**Memory measurements:** compositor PSS read 100.6 MB in this run against
+63.6 MB in step 6. A breakdown by mapping showed about 70 MB of it is GPU
+driver libraries (NVIDIA shader compiler, Mesa LLVM and Gallium), whose share
+depends on how many other programs on the host have them loaded. The
+compositor's own heap, anonymous memory and binary come to about 30 MB, in
+line with step 0. Compare that figure, not total PSS, from now on.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

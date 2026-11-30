@@ -12,8 +12,9 @@ What it has:
 - three moods (Morning, Dusk, Night) that follow the time of day, with a
   landscape wallpaper drawn in the mood's colors
 - rounded windows with shadows and title bars, floating or tiled, on four spaces
-- a top bar with space markers and a tray; a dock that can stay, auto-hide,
-  or step aside for Find
+- a top bar with space markers, a tray and a window menu (click the app's
+  name: new window, minimize, maximize, move to another space, close)
+- a dock that can stay, auto-hide, or step aside for Find
 - Find: one search field for apps, files, settings and actions
 - notifications, desktop icons, a lock screen and a Settings app
 
@@ -209,8 +210,9 @@ Building needs `gtk4` and `gtk4-layer-shell` installed (`makepkg -s` does that).
 - Unlocking the lock screen with a real password has not been tested.
 - No XWayland: X11-only apps do not open.
 - Integer output scale only (1, 2, 3).
-- The app menu in the bar is a stub; Displays, Network, Sound and Users in
-  Settings are placeholders.
+- Displays, Network, Sound and Users in Settings are placeholders. Apps' own
+  menus cannot be shown in the bar (GTK 4 apps no longer publish them); the
+  bar offers a window menu instead.
 - No animations except the auto-hide dock.
 - Screenshots work through Mod+Print only: there is no screen capture
   protocol yet, so screen sharing in browsers and video calls does not work.

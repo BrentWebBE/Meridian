@@ -260,6 +260,18 @@ impl SecurityContextHandler for Meridian {
     }
 }
 
+impl Meridian {
+    /// Whether `surface` is a bar or dock that never takes keyboard input.
+    pub fn is_layer_without_keyboard(&self, surface: &WlSurface) -> bool {
+        use smithay::wayland::shell::wlr_layer::KeyboardInteractivity;
+        self.space.outputs().any(|output| {
+            layer_map_for_output(output)
+                .layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
+                .is_some_and(|layer| layer.cached_state().keyboard_interactivity == KeyboardInteractivity::None)
+        })
+    }
+}
+
 /// Whether `surface` belongs to a layer surface (bar, dock, Find) on any output.
 pub fn is_layer_surface(state: &Meridian, surface: &WlSurface) -> bool {
     state.space.outputs().any(|output| {

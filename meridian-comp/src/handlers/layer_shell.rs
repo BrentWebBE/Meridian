@@ -25,6 +25,12 @@ impl WlrLayerShellHandler for Meridian {
         &mut self.layer_shell_state
     }
 
+    /// A bar, dock or Find menu got its parent: only now can it be kept on
+    /// screen (it was created before the parent was known).
+    fn new_popup(&mut self, _parent: smithay::wayland::shell::wlr_layer::LayerSurface, popup: smithay::wayland::shell::xdg::PopupSurface) {
+        self.unconstrain_popup(&popup);
+    }
+
     fn new_layer_surface(
         &mut self,
         surface: WlrLayerSurface,

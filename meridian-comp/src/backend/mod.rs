@@ -49,6 +49,26 @@ impl Backend {
         }
     }
 
+    /// Nested, the host draws the pointer: tell it which shape a client
+    /// asked for. (The real session draws `cursor_status` itself.)
+    pub fn show_cursor(&mut self, image: &CursorImageStatus) {
+        let Backend::Winit(winit) = self else { return };
+        let window = winit.graphics.window();
+        match image {
+            CursorImageStatus::Hidden => window.set_cursor_visible(false),
+            CursorImageStatus::Named(icon) => {
+                window.set_cursor_visible(true);
+                window.set_cursor((*icon).into());
+            }
+            // A client-drawn cursor cannot be handed to the host; show the
+            // plain arrow rather than a stale shape.
+            CursorImageStatus::Surface(_) => {
+                window.set_cursor_visible(true);
+                window.set_cursor(smithay::input::pointer::CursorIcon::Default.into());
+            }
+        }
+    }
+
     /// Name of the seat (set of input devices) we run on.
     pub fn seat_name(&self) -> String {
         match self {
