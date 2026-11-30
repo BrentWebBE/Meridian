@@ -25,6 +25,9 @@ work=$(mktemp -d /tmp/meridian-pamtest.XXXXXX)
 
 cleanup() {
     faillock --user "$user" --reset 2>/dev/null
+    # userdel leaves the tally file; a later run would then behave unlike a
+    # fresh account (see the note in STABILIZATION.md, #24).
+    rm -f "/run/faillock/$user"
     userdel "$user" 2>/dev/null
     rm -rf "$work"
 }

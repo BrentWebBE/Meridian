@@ -681,7 +681,15 @@ line with step 0. Compare that figure, not total PSS, from now on.
 |---|---|
 | Unit tests for the outcome classification and texts | 5 pass |
 | `scripts/lock-cycle-test.sh` | 20/20, PSS 64.5 -> 66.6 MB, fds 33 -> 33 |
-| `sudo scripts/pam-test.sh` (throwaway user: right password, faillock after 3 wrong, expired password) | **UNVERIFIED**: needs root; run `sudo scripts/pam-test.sh` |
+| `sudo scripts/pam-test.sh` on the test laptop (owner ran it, 2026-11-30) | PASS: right password Accepted; with a faillock lockout the right password gives LockedOut and PAM's "The account is locked due to 3 failed logins. (10 minutes left to unlock)" is shown; expired password gives PasswordExpired with PAM's "You are required to change your password immediately" |
+
+Finding from the hardware run: the lock screen runs as the user, so
+pam_faillock can only count its failures when `/run/faillock/<user>`
+already exists (the folder is root's). For a brand-new account the first
+run counted nothing; on the owner's account the file exists (owned by the
+user), so three typos at the lock screen do lock the account for 10 minutes,
+as the audit said. The lock screen now says so instead of "password not
+right".
 
 Not fixed: `PasswordEntry::text()` returns a GLib string copy of the
 password that we cannot wipe (our own copy is zeroized; GTK keeps the entry
