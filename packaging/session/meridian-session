@@ -5,7 +5,8 @@
 #
 # It sets the session's environment, runs the compositor, and when the
 # compositor exits (logout or crash) stops the session's systemd units and
-# takes our variables out of the systemd user environment again.
+# takes our variables out of the systemd user environment again. It never
+# touches another session's units or variables.
 
 export XDG_CURRENT_DESKTOP=Meridian
 export XDG_SESSION_DESKTOP=meridian
@@ -31,7 +32,19 @@ log="$state_dir/session.log"
 # Keep the previous session's log for when something went wrong.
 [ -f "$log" ] && mv -f "$log" "$log.old"
 
-# Leftovers from a session that did not end cleanly.
+# The systemd user manager is shared by every session of this user. If
+# another graphical session (GNOME on another console, say) already runs
+# there, it is not ours to change: run without systemd integration and leave
+# its units and environment alone (audit #23).
+if systemctl --user is-active --quiet graphical-session.target &&
+    ! systemctl --user is-active --quiet meridian-session.target; then
+    echo "meridian-session: another graphical session is running for this user;" \
+        "starting without systemd integration (shell programs are not restarted if they crash)" >> "$log"
+    meridian-comp "$@" 2>> "$log"
+    exit $?
+fi
+
+# Leftovers from a Meridian session that did not end cleanly.
 systemctl --user stop meridian-session.target 2>/dev/null
 systemctl --user reset-failed 'meridian-*' 2>/dev/null
 
@@ -41,8 +54,14 @@ systemctl --user reset-failed 'meridian-*' 2>/dev/null
 meridian-comp --session "$@" 2>> "$log"
 status=$?
 
-systemctl --user stop meridian-session.target graphical-session.target 2>/dev/null
-systemctl --user unset-environment WAYLAND_DISPLAY MERIDIAN_SOCKET DISPLAY \
-    XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORM 2>/dev/null
+# Stop our target only; graphical-session.target stops by itself once
+# nothing needs it any more.
+systemctl --user stop meridian-session.target 2>/dev/null
+# Take our variables out again, unless another session has set its own
+# since (then they are not ours any more).
+if systemctl --user show-environment 2>/dev/null | grep -qx 'XDG_CURRENT_DESKTOP=Meridian'; then
+    systemctl --user unset-environment WAYLAND_DISPLAY MERIDIAN_SOCKET DISPLAY \
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORM 2>/dev/null
+fi
 
 exit "$status"
