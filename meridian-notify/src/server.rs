@@ -44,6 +44,24 @@ pub enum Event {
     Close(u32),
     /// The bar's bell was clicked: nothing is unread any more.
     MarkRead,
+    /// Remove one entry from the list, or all of them.
+    Dismiss(u32),
+    ClearHistory,
+    /// Focus (do not disturb) on or off, from the bell's panel.
+    SetFocus(bool),
+}
+
+/// The list and the Focus flag, read by D-Bus calls (zbus thread) and
+/// changed on the GTK thread.
+pub struct Shared {
+    pub history: std::sync::Mutex<crate::history::History>,
+    pub focus: std::sync::atomic::AtomicBool,
+}
+
+impl Shared {
+    pub fn history(&self) -> std::sync::MutexGuard<'_, crate::history::History> {
+        self.history.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 /// Why a notification went away; the numbers are fixed by the specification.
@@ -136,12 +154,39 @@ pub const STATUS_INTERFACE: &str = "org.meridian.Notifications";
 
 struct Status {
     events: async_channel::Sender<Event>,
+    shared: std::sync::Arc<Shared>,
 }
 
 #[zbus::interface(name = "org.meridian.Notifications")]
 impl Status {
     fn mark_read(&self) {
         let _ = self.events.send_blocking(Event::MarkRead);
+    }
+
+    /// The list, newest first: (id, app, summary, body, icon, time, critical).
+    #[allow(clippy::type_complexity)]
+    fn get_history(&self) -> Vec<(u32, String, String, String, String, i64, bool)> {
+        self.shared
+            .history()
+            .entries()
+            .map(|e| (e.id, e.app_name.clone(), e.summary.clone(), e.body.clone(), e.icon.clone(), e.time, e.critical))
+            .collect()
+    }
+
+    fn dismiss(&self, id: u32) {
+        let _ = self.events.send_blocking(Event::Dismiss(id));
+    }
+
+    fn clear_history(&self) {
+        let _ = self.events.send_blocking(Event::ClearHistory);
+    }
+
+    fn get_focus(&self) -> bool {
+        self.shared.focus.load(Ordering::Relaxed)
+    }
+
+    fn set_focus(&self, on: bool) {
+        let _ = self.events.send_blocking(Event::SetFocus(on));
     }
 }
 
@@ -157,8 +202,8 @@ pub async fn emit_unread(connection: Connection, unread: u32) {
 
 /// Connect to the session bus and claim the notifications name.
 /// Fails if another notification daemon already owns it.
-pub fn start(events: async_channel::Sender<Event>) -> zbus::Result<Connection> {
-    let status = Status { events: events.clone() };
+pub fn start(events: async_channel::Sender<Event>, shared: std::sync::Arc<Shared>) -> zbus::Result<Connection> {
+    let status = Status { events: events.clone(), shared };
     let server = Server {
         next_id: AtomicU32::new(1),
         events,
@@ -227,6 +272,17 @@ fn strip_markup(body: &str) -> String {
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
         .replace("&amp;", "&")
+}
+
+/// Tell listeners (the bar) the list changed, or Focus did.
+pub async fn emit_status(connection: Connection, member: &'static str, focus: Option<bool>) {
+    let result = match focus {
+        Some(on) => connection.emit_signal(None::<&str>, STATUS_PATH, STATUS_INTERFACE, member, &(on,)).await,
+        None => connection.emit_signal(None::<&str>, STATUS_PATH, STATUS_INTERFACE, member, &()).await,
+    };
+    if let Err(err) = result {
+        eprintln!("meridian-notify: could not send {member}: {err}");
+    }
 }
 
 #[cfg(test)]

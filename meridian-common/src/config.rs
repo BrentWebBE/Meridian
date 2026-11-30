@@ -28,6 +28,7 @@ pub struct Config {
     pub idle: Idle,
     pub osd: Osd,
     pub session: Session,
+    pub notifications: Notifications,
     /// Key combination (e.g. "Mod+Return") to action.
     pub keybindings: HashMap<String, Action>,
 }
@@ -113,6 +114,16 @@ pub struct Effects {
 }
 
 /// What happens when nobody touches the computer, and before it sleeps.
+/// Notifications: the list behind the bell, and Focus (do not disturb).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Notifications {
+    /// Hide pop-ups except critical ones. They still go into the list.
+    pub focus: bool,
+    /// How many recent notifications the bell keeps (in memory). 0 = none.
+    pub history: usize,
+}
+
 /// Session start-up.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
