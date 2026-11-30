@@ -808,6 +808,44 @@ in Night, `gdbus call --session --dest org.freedesktop.portal.Desktop
 org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance
 color-scheme` prints `uint32 1`, and Firefox / GNOME apps are dark.
 
+## Feature 5: notification list and Focus (#61, 2026-11-30)
+
+`meridian-notify` keeps the most recent notifications (`history.rs`, in
+memory only, newest first, a replacement takes its id's place) and the Focus
+flag; its own D-Bus interface `org.meridian.Notifications` gains
+`GetHistory`, `Dismiss`, `ClearHistory`, `GetFocus`, `SetFocus` and the
+signals `HistoryChanged`, `FocusChanged`. With Focus on only critical
+notifications pop up; the rest count as unread. `SetFocus` from the bar is
+written to the config (`write_setting`), and a config change is picked up
+through the compositor's `config_generation`. Apps that close a notification
+take it out of the list too.
+
+The bar's bell (`meridian-bar/src/notifications.rs`) is now a menu button
+with a panel: "Notifications", a Focus switch, the list (app, time, summary,
+body, a dismiss button with an accessible name), "Clear all"; "No
+notifications" when empty. The bell shows `notifications-disabled-symbolic`
+and the tooltip starts "Focus on:" while Focus is on.
+
+Found and fixed while testing: the bell's state object was dropped right
+after creation (callbacks only held weak references), so nothing reacted;
+the panel took the system GTK theme's colours (light-blue text, a dark
+switch on Terra's light surface) until every colour was set from the mood's
+tokens.
+
+| Check | Result |
+|---|---|
+| Unit tests (list limit, replacement, dismiss/clear, history 0, Focus by urgency, tooltip words) | 5 new, pass |
+| `scripts/notifications-test.sh` (private D-Bus, nested, bar + notify) | ALL PASS: pops up and listed; Focus saved in the config; with Focus a normal one does not pop up but is listed; a critical one still pops up |
+| Bell pixels with Focus off / on | differ (crossed-out bell) |
+| Panel screenshot | Terra surface, readable text, accent switch |
+| Compositor | unchanged |
+| Tests / clippy | 60 -> 65 pass / clean |
+
+Not in this version: action buttons in the list (they stay on the pop-ups).
+A critical pop-up (Overlay layer) covers the top of the open panel.
+**UNVERIFIED** in a real session: click the bell, switch Focus, then
+`grep focus ~/.config/meridian/config.toml` shows `focus = true`.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

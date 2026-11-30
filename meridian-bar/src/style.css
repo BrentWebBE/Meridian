@@ -140,7 +140,8 @@ button.space.active {
   -gtk-icon-size: 16px;
 }
 
-button.bell {
+/* The bell is a menu button since it opens the notification panel. */
+menubutton.bell > button {
   min-width: 22px;
   min-height: 22px;
   padding: 0;
@@ -151,7 +152,8 @@ button.bell {
   color: var(--m-text);
 }
 
-button.bell:hover {
+menubutton.bell > button:hover,
+menubutton.bell > button:checked {
   background: var(--m-surface-hover);
 }
 
@@ -272,4 +274,114 @@ window.osd-window {
 
 .osd levelbar block.empty {
   background: transparent;
+}
+
+/* The bell's panel (notifications.rs): the same Terra surface as the
+   window menu, solid, with the mood's text colours. */
+popover.notification-popover > contents {
+  margin-top: 6px;
+  padding: 0;
+  background: var(--m-surface-raised);
+  color: var(--m-text);
+  border: 1px solid var(--m-border);
+  border-radius: 16px;
+  box-shadow: 0 10px 28px var(--m-shadow);
+}
+
+.notification-panel {
+  padding: 12px;
+  color: var(--m-text);
+  font-family: var(--m-font-ui);
+  font-size: 13px;
+}
+
+.notification-panel button.clear-all {
+  padding: 4px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--m-border);
+  background: transparent;
+  color: var(--m-text);
+  box-shadow: none;
+}
+
+.notification-panel button.clear-all:hover {
+  background: var(--m-surface-hover);
+}
+
+.notification-panel .panel-title {
+  font-weight: 600;
+  font-size: 1.05em;
+}
+
+/* Explicit colours: the system GTK theme (a dark or tinted one) must not
+   decide the text colour on Terra's light or dark surface. */
+.notification-panel .history,
+.notification-panel .history row {
+  background: transparent;
+  color: var(--m-text);
+}
+
+.notification-panel label,
+.notification-panel image {
+  color: var(--m-text);
+  font-size: 13px;
+}
+
+/* The Focus switch: on is the accent with a light knob, off a quiet track;
+   the panel's "Focus" label and the bell icon say it in words and shape. */
+.notification-panel switch {
+  min-width: 40px;
+  min-height: 22px;
+  border-radius: 99px;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface-hover);
+}
+
+.notification-panel switch:checked {
+  background: var(--m-accent);
+  border-color: var(--m-accent);
+}
+
+.notification-panel switch slider {
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 99px;
+  background: var(--m-surface-raised);
+  box-shadow: 0 1px 2px var(--m-shadow);
+}
+
+.notification-panel .entry {
+  padding: 8px 6px;
+  border-radius: 10px;
+}
+
+.notification-panel .entry:hover {
+  background: var(--m-surface-hover);
+}
+
+.notification-panel .entry.critical {
+  border-left: 3px solid var(--m-accent);
+}
+
+.notification-panel label.meta {
+  color: var(--m-text-muted);
+  font-size: 0.85em;
+}
+
+.notification-panel .summary {
+  font-weight: 600;
+}
+
+.notification-panel label.empty {
+  color: var(--m-text-muted);
+  padding: 16px 0;
+}
+
+.notification-panel button.dismiss {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }

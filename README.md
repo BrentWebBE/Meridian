@@ -238,7 +238,12 @@ The shell programs are ordinary Wayland clients. They learn about windows from
 the compositor over a small JSON socket (`$MERIDIAN_SOCKET`, see
 `meridian-common/src/ipc.rs`). The settings app is added in a later phase.
 
-Try a notification with `notify-send "Hello" "from Meridian"`. Only one
+Try a notification with `notify-send "Hello" "from Meridian"`. Click the
+bell in the bar for the recent ones (the last 50, kept in memory only):
+dismiss one with its ×, or "Clear all". The **Focus** switch there stops
+pop-ups except critical ones (a low battery, say); they still go into the
+list, and the bell shows a crossed-out bell while Focus is on. Focus is
+remembered. In the config: `[notifications] focus` and `history`. Only one
 notification daemon can run per login session, so inside GNOME or KDE (nested
 mode) `meridian-notify` exits and the host desktop keeps showing them.
 

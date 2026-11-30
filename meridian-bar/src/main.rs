@@ -5,6 +5,7 @@
 //! protocol: instead of a normal window, the compositor gives us a strip
 //! anchored to the top edge and keeps other windows out of it.
 
+mod notifications;
 mod osd;
 mod sni;
 mod tray;
@@ -78,7 +79,7 @@ fn build_ui(app: &gtk::Application) {
     let network = gtk::Image::new();
     let volume = gtk::Image::new();
     let battery = gtk::Image::new();
-    let bell = tray::bell();
+    let bell = notifications::bell();
     let clock = gtk::Label::builder().css_classes(["clock"]).build();
 
     let right = gtk::Box::new(gtk::Orientation::Horizontal, 12);

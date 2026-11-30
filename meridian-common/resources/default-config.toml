@@ -20,6 +20,13 @@ autostart = [
     "meridian-launcher --background",
 ]
 
+[notifications]
+# Focus (do not disturb): no pop-ups except critical ones; they still go into
+# the list behind the bar's bell. The bell's panel switches this too.
+focus = false
+# How many recent notifications the bell keeps (in memory only). 0 = none.
+history = 50
+
 [session]
 # Also start the apps that registered for login in ~/.config/autostart and
 # /etc/xdg/autostart (only entries meant for every desktop, or for Meridian).

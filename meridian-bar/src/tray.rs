@@ -3,7 +3,6 @@
 //!
 //! Nothing here may block the UI: slow sources are asked asynchronously.
 
-use std::{cell::Cell, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
 
@@ -92,93 +91,6 @@ pub fn volume_icon(level: f64, muted: bool) -> &'static str {
     } else {
         "audio-volume-high-symbolic"
     }
-}
-
-// ---- notification bell -----------------------------------------------------
-
-const NOTIFY_NAME: &str = "org.freedesktop.Notifications";
-const NOTIFY_PATH: &str = "/org/meridian/Notifications";
-const NOTIFY_INTERFACE: &str = "org.meridian.Notifications";
-
-/// The bell, with a dot while there are notifications you have not seen.
-/// meridian-notify tells us the count over D-Bus; clicking marks them read.
-pub fn bell() -> gtk::Button {
-    let dot = gtk::Box::builder()
-        .css_classes(["unread-dot"])
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Start)
-        .visible(false)
-        .build();
-    let overlay = gtk::Overlay::new();
-    overlay.set_child(Some(&gtk::Image::from_icon_name("preferences-system-notifications-symbolic")));
-    overlay.add_overlay(&dot);
-
-    let button = gtk::Button::builder()
-        .child(&overlay)
-        .css_classes(["bell"])
-        .valign(gtk::Align::Center)
-        .tooltip_text("No new notifications")
-        .build();
-
-    // The connection arrives asynchronously; the click handler picks it up
-    // from this shared slot once it is there.
-    let connection: Rc<Cell<Option<gio::DBusConnection>>> = Rc::new(Cell::new(None));
-
-    gio::bus_get(
-        gio::BusType::Session,
-        gio::Cancellable::NONE,
-        glib::clone!(
-            #[weak]
-            button,
-            #[weak]
-            dot,
-            #[strong]
-            connection,
-            move |result| {
-                let Ok(bus) = result else { return };
-                // Run the closure whenever meridian-notify emits `UnreadChanged`.
-                #[allow(deprecated)] // the replacement API is newer than our minimum GLib
-                let _subscription = bus.signal_subscribe(
-                    None,
-                    Some(NOTIFY_INTERFACE),
-                    Some("UnreadChanged"),
-                    Some(NOTIFY_PATH),
-                    None,
-                    gio::DBusSignalFlags::NONE,
-                    move |_, _, _, _, _, parameters| {
-                        let unread = parameters.get::<(u32,)>().map_or(0, |(count,)| count);
-                        dot.set_visible(unread > 0);
-                        button.set_tooltip_text(Some(&match unread {
-                            0 => "No new notifications".to_string(),
-                            1 => "1 new notification".to_string(),
-                            count => format!("{count} new notifications"),
-                        }));
-                    },
-                );
-                connection.set(Some(bus));
-            }
-        ),
-    );
-
-    button.connect_clicked(move |_| {
-        // `Cell` hands the value out by moving it; put it back afterwards.
-        let Some(bus) = connection.take() else { return };
-        bus.call(
-            Some(NOTIFY_NAME),
-            NOTIFY_PATH,
-            NOTIFY_INTERFACE,
-            "MarkRead",
-            None,
-            None,
-            gio::DBusCallFlags::NONE,
-            1000,
-            gio::Cancellable::NONE,
-            |_| {}, // nothing to do with the answer
-        );
-        connection.set(Some(bus));
-    });
-
-    button
 }
 
 #[cfg(test)]
