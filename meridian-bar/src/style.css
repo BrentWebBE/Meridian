@@ -235,3 +235,41 @@ button.tray-menu-item:hover {
   min-height: 1px;
   background: var(--m-border);
 }
+
+/* On-screen display for volume and brightness keys (osd.rs). Same surface
+   and text tokens as the bar, so contrast follows the mood's theme. */
+window.osd-window {
+  background: transparent;
+}
+
+.osd {
+  /* Room for the shadow inside the window, or it is cut off square. */
+  margin: 24px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: var(--m-surface-raised);
+  border: 1px solid var(--m-border);
+  box-shadow: 0 8px 22px var(--m-shadow);
+  color: var(--m-text);
+  font-family: var(--m-font-ui);
+}
+
+.osd-text {
+  font-weight: 600;
+  font-feature-settings: "tnum";
+}
+
+.osd levelbar trough {
+  min-height: 6px;
+  border-radius: 3px;
+  background: var(--m-border);
+}
+
+.osd levelbar block.filled {
+  border-radius: 3px;
+  background: var(--m-accent);
+}
+
+.osd levelbar block.empty {
+  background: transparent;
+}

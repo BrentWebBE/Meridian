@@ -51,6 +51,12 @@ rounded-corners = true    # needs one off-screen pass per window
 shadows = true
 direct-scanout = false    # faster, but off until measured stable (real session only)
 
+[osd]
+# Show the level when a volume or brightness key is pressed (the keys work
+# either way). Volume, brightness and media keys are built in; bind the same
+# key in [keybindings] to give it another job.
+enabled = true
+
 [idle]
 # Seconds without keyboard, mouse or touch input. 0 = never.
 # Apps playing video can hold these off (idle-inhibit protocol).

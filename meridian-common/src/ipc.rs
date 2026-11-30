@@ -58,7 +58,7 @@ pub enum WindowAction {
 }
 
 /// Everything shell programs need to know about the desktop.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct State {
     /// In the order the windows were opened.
     pub windows: Vec<WindowInfo>,
@@ -78,6 +78,29 @@ pub struct State {
     /// True when the compositor runs as a window inside another desktop:
     /// a development aid, not a full session.
     pub nested: bool,
+    /// The latest volume or brightness change, for the on-screen display.
+    /// `serde(default)`: older programs and older compositors leave it out.
+    #[serde(default)]
+    pub osd: Option<Osd>,
+}
+
+/// What the on-screen display shows. `seq` goes up with every key press, so
+/// a program sees "a new one" even when the level did not change (at 100%).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Osd {
+    pub seq: u32,
+    pub kind: OsdKind,
+    /// 0.0 to 1.0 (volume may go to 1.0, never above).
+    pub level: f64,
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OsdKind {
+    Volume,
+    Microphone,
+    Brightness,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -139,6 +139,10 @@ pub struct Meridian {
 
     /// Session lock state, see lock.rs.
     pub lock: Lock,
+    /// The media-key worker (media_keys.rs), once started.
+    pub media_keys: Option<std::sync::mpsc::Sender<Action>>,
+    /// The latest level for the on-screen display, published over IPC.
+    pub osd: Option<meridian_common::ipc::Osd>,
     pub session_lock_state: SessionLockManagerState,
 
     /// Idle timers, screens off, sleep, see idle.rs.
@@ -304,6 +308,8 @@ impl Meridian {
             resize: None,
             stats: Stats::from_env(),
             lock: Lock::default(),
+            media_keys: None,
+            osd: None,
             session_lock_state,
             idle: Idle::default(),
             idle_notifier_state,
@@ -820,7 +826,8 @@ impl Meridian {
     pub fn run_action(&mut self, action: Action) {
         // While locked, shortcuts and requests do nothing. (A screenshot
         // is allowed: it can only show the lock screen.)
-        if self.lock.covers_screen() && action != Action::Screenshot {
+        // Volume, brightness and media keys work while locked too.
+        if self.lock.covers_screen() && action != Action::Screenshot && !action.is_media() {
             return;
         }
         match action {
@@ -840,6 +847,15 @@ impl Meridian {
                 }
             }
             Action::Quit => self.loop_signal.stop(),
+            media @ (Action::VolumeUp
+            | Action::VolumeDown
+            | Action::VolumeMute
+            | Action::MicMute
+            | Action::BrightnessUp
+            | Action::BrightnessDown
+            | Action::MediaPlayPause
+            | Action::MediaNext
+            | Action::MediaPrevious) => self.media_key(media),
             Action::ToggleFullscreen => {
                 if let Some(window) = self.focused_window() {
                     self.toggle_fullscreen(&window);
@@ -861,6 +877,41 @@ impl Meridian {
             Action::FocusNext => self.focus_step(1),
             Action::FocusPrevious => self.focus_step(-1),
         }
+    }
+
+    /// Start the media-key worker (volume, brightness, players).
+    pub fn start_media_keys(&mut self) {
+        match crate::media_keys::start() {
+            Ok((levels, actions)) => {
+                let inserted = self.loop_handle.insert_source(levels, |event, _, state| {
+                    if let smithay::reexports::calloop::channel::Event::Msg((kind, level, muted)) = event {
+                        state.show_osd(kind, level, muted);
+                    }
+                });
+                if inserted.is_ok() {
+                    self.media_keys = Some(actions);
+                } else {
+                    tracing::error!("could not listen to the media-key worker; volume and brightness keys do nothing");
+                }
+            }
+            Err(err) => tracing::error!("could not start the media-key worker: {err}"),
+        }
+    }
+
+    fn media_key(&mut self, action: Action) {
+        if let Some(worker) = &self.media_keys {
+            let _ = worker.send(action);
+        }
+    }
+
+    /// A new level from the worker: publish it for the bar's display.
+    fn show_osd(&mut self, kind: meridian_common::ipc::OsdKind, level: f64, muted: bool) {
+        if !self.config.osd.enabled {
+            return;
+        }
+        let seq = self.osd.as_ref().map_or(1, |osd| osd.seq.wrapping_add(1));
+        self.osd = Some(meridian_common::ipc::Osd { seq, kind, level, muted });
+        self.ipc_broadcast();
     }
 
     /// Start a program as a client of this compositor.

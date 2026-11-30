@@ -224,6 +224,7 @@ impl Meridian {
             config_generation: self.config_generation,
             locked: self.lock.covers_screen(),
             nested: matches!(self.backend, crate::backend::Backend::Winit(_)),
+            osd: self.osd.clone(),
         }
     }
 

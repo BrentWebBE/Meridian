@@ -5,6 +5,7 @@
 //! protocol: instead of a normal window, the compositor gives us a strip
 //! anchored to the top edge and keeps other windows out of it.
 
+mod osd;
 mod sni;
 mod tray;
 mod window_menu;
@@ -140,7 +141,8 @@ fn build_ui(app: &gtk::Application) {
         ),
     );
 
-    watch_compositor(window_menu, spaces, nested);
+    let osd = osd::OsdWindow::new(app);
+    watch_compositor(window_menu, spaces, nested, osd);
 
     window.present();
 }
@@ -232,7 +234,7 @@ fn show_spaces(spaces: &gtk::Box, state: &State) {
 }
 
 /// Show the focused application's name and the spaces, as reported by the compositor.
-fn watch_compositor(window_menu: window_menu::WindowMenu, spaces: gtk::Box, nested: gtk::Label) {
+fn watch_compositor(window_menu: window_menu::WindowMenu, spaces: gtk::Box, nested: gtk::Label, osd: Rc<osd::OsdWindow>) {
     let connection = match Connection::connect() {
         Ok(connection) => connection,
         Err(err) => {
@@ -255,6 +257,7 @@ fn watch_compositor(window_menu: window_menu::WindowMenu, spaces: gtk::Box, nest
                     window_menu.update(state, &focused_app_name(state));
                     show_spaces(&spaces, state);
                     nested.set_visible(state.nested);
+                    osd.update(state.osd.as_ref());
                 }
                 glib::ControlFlow::Continue
             }

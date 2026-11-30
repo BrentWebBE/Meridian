@@ -26,6 +26,7 @@ pub struct Config {
     pub desktop: Desktop,
     pub effects: Effects,
     pub idle: Idle,
+    pub osd: Osd,
     /// Key combination (e.g. "Mod+Return") to action.
     pub keybindings: HashMap<String, Action>,
 }
@@ -108,6 +109,15 @@ pub struct Effects {
 }
 
 /// What happens when nobody touches the computer, and before it sleeps.
+/// The on-screen display for volume and brightness keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Osd {
+    /// Show the level when a volume or brightness key is pressed. The keys
+    /// work either way.
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Idle {
@@ -172,9 +182,53 @@ pub enum Action {
     Lock,
     /// Fill the monitor with the focused window, or bring it back.
     ToggleFullscreen,
+    /// Volume, microphone, screen brightness and media player keys. They
+    /// also work while the screen is locked.
+    VolumeUp,
+    VolumeDown,
+    VolumeMute,
+    MicMute,
+    BrightnessUp,
+    BrightnessDown,
+    MediaPlayPause,
+    MediaNext,
+    MediaPrevious,
     /// Run a command line (split on whitespace, no shell).
     Spawn(String),
 }
+
+impl Action {
+    /// Volume, brightness and media keys: built in, and allowed while locked.
+    pub fn is_media(&self) -> bool {
+        matches!(
+            self,
+            Action::VolumeUp
+                | Action::VolumeDown
+                | Action::VolumeMute
+                | Action::MicMute
+                | Action::BrightnessUp
+                | Action::BrightnessDown
+                | Action::MediaPlayPause
+                | Action::MediaNext
+                | Action::MediaPrevious
+        )
+    }
+}
+
+/// The keyboard's media keys and what they do. They apply even when your
+/// own `[keybindings]` replace the defaults, unless you bind the same key.
+pub const MEDIA_KEYS: &[(&str, Action)] = &[
+    ("XF86AudioRaiseVolume", Action::VolumeUp),
+    ("XF86AudioLowerVolume", Action::VolumeDown),
+    ("XF86AudioMute", Action::VolumeMute),
+    ("XF86AudioMicMute", Action::MicMute),
+    ("XF86MonBrightnessUp", Action::BrightnessUp),
+    ("XF86MonBrightnessDown", Action::BrightnessDown),
+    ("XF86AudioPlay", Action::MediaPlayPause),
+    ("XF86AudioPause", Action::MediaPlayPause),
+    ("XF86AudioNext", Action::MediaNext),
+    ("XF86AudioPrev", Action::MediaPrevious),
+];
 
 #[derive(Debug)]
 pub enum ConfigError {
