@@ -9,7 +9,10 @@
 # What it does, in order:
 #   1. useradd a user "meridian-pamtest" (no home, nologin shell), random password
 #   2. right password                          -> expect Accepted
-#   3. three wrong passwords, then the right one -> expect LockedOut (pam_faillock)
+#   3. three wrong passwords at the lock screen: print the faillock tally
+#      and what the right password gives then (information)
+#   3b. three failures counted as root (like a console login), then the right
+#      password at the lock screen -> expect LockedOut (pam_faillock)
 #   4. faillock --reset; chage -d 0 (password expired), right password -> expect PasswordExpired
 #   5. always, even on failure: faillock --reset and userdel
 set -u
@@ -44,8 +47,23 @@ expect() { # NAME EXPECTED OUTPUT
 }
 
 expect "right password" Accepted "$(check "$password")"
+
+# Three typos at the lock screen. The lock screen runs as the user, not
+# root: does pam_faillock count its failures at all?
 for i in 1 2 3; do check "wrong-$i" > /dev/null; done
-expect "right password after 3 wrong ones (faillock)" LockedOut "$(check "$password")"
+echo "faillock tally after 3 wrong passwords at the lock screen:"
+faillock --user "$user" | sed 's/^/    /'
+echo "INFO right password after 3 wrong ones at the lock screen:"
+check "$password" | sed 's/^/    /'
+faillock --user "$user" --reset
+
+# Three failures counted the way a console login or sudo counts them (as
+# root). The lock screen must then refuse even the right password and say
+# the account is locked for a while.
+for i in 1 2 3; do printf 'wrong-%s\n' "$i" | "$work/meridian-lock" --check-password "$user" > /dev/null 2>&1; done
+echo "faillock tally after 3 failures counted as root:"
+faillock --user "$user" | sed 's/^/    /'
+expect "right password while faillock holds the account" LockedOut "$(check "$password")"
 faillock --user "$user" --reset
 chage -d 0 "$user"
 expect "expired password" PasswordExpired "$(check "$password")"

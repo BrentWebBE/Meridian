@@ -21,15 +21,15 @@ use zeroize::Zeroizing;
 
 fn main() -> glib::ExitCode {
     // Development builds only: check a password read from stdin for the
-    // current user and print the outcome, so PAM behaviour (faillock,
-    // expired passwords) can be tested without the GUI. See
-    // scripts/pam-test.sh.
+    // current user (or the user named after the flag) and print the
+    // outcome, so PAM behaviour (faillock, expired passwords) can be tested
+    // without the GUI. See scripts/pam-test.sh.
     #[cfg(debug_assertions)]
     if std::env::args().nth(1).as_deref() == Some("--check-password") {
         let mut line = Zeroizing::new(String::new());
         let _ = std::io::stdin().read_line(&mut line);
         let password = Zeroizing::new(line.trim_end_matches('\n').to_string());
-        let user = glib::user_name().to_string_lossy().into_owned();
+        let user = std::env::args().nth(2).unwrap_or_else(|| glib::user_name().to_string_lossy().into_owned());
         let (outcome, messages) = auth::check(&user, password);
         println!("outcome: {outcome:?}");
         for message in messages {
