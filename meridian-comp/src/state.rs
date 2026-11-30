@@ -126,6 +126,8 @@ pub struct Meridian {
     /// We keep our own copy because Smithay holds the keyboard's lock while
     /// it notifies us, so asking the keyboard at that moment would deadlock.
     pub focused_surface: Option<WlSurface>,
+    /// The last window that had the keyboard, see `focused_window`.
+    pub last_focused_window: Option<Window>,
 
     /// What clients want the pointer to look like right now.
     pub cursor_status: CursorImageStatus,
@@ -297,6 +299,7 @@ impl Meridian {
             super_tap: false,
             open_find_after_key: false,
             focused_surface: None,
+            last_focused_window: None,
             cursor_status: CursorImageStatus::default_named(),
             resize: None,
             stats: Stats::from_env(),
@@ -454,8 +457,27 @@ impl Meridian {
     }
 
     /// The window that currently has keyboard focus.
+    /// The window the user is working in. While one of its menus has the
+    /// keyboard that is still the window; while the bar, dock or Find has it,
+    /// it is the window that had the keyboard before.
     pub fn focused_window(&self) -> Option<Window> {
-        self.window_for_surface(self.focused_surface.as_ref()?)
+        let surface = self.focused_surface.as_ref()?;
+        if let Some(window) = self.window_for_surface(surface) {
+            return Some(window);
+        }
+        if let Some(popup) = self.popups.find_popup(surface)
+            && let Ok(root) = smithay::desktop::find_popup_root_surface(&popup)
+            && let Some(window) = self.window_for_surface(&root)
+        {
+            return Some(window);
+        }
+        // A shell surface (or one of its menus) has the keyboard. Only a
+        // window that is still shown counts: not one that was closed,
+        // minimized or sent to another space meanwhile.
+        self.last_focused_window
+            .as_ref()
+            .filter(|window| self.space.elements().any(|shown| shown == *window))
+            .cloned()
     }
 
     /// Focus the next (`step = 1`) or previous (`step = -1`) window.

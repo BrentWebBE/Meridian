@@ -136,6 +136,35 @@ impl XdgShellHandler for Meridian {
     }
 
     // Popup grabs (menus that close when you click elsewhere) come later.
+    /// A menu closed. If it had the keyboard, the keyboard would otherwise
+    /// stay on a surface that no longer exists (found with the bar's window
+    /// menu: after "Minimize" no window had focus). Give it back: to the
+    /// menu's own window, or else to the top window. One step later, so the
+    /// popup grab has ended and Smithay accepts the change.
+    fn popup_destroyed(&mut self, surface: PopupSurface) {
+        tracing::debug!("menu closed");
+        let menu = surface.wl_surface().clone();
+        let owner = find_popup_root_surface(&PopupKind::Xdg(surface)).ok().and_then(|root| self.window_for_surface(&root));
+        self.loop_handle.insert_idle(move |state| {
+            let lost = state.focused_surface.as_ref().is_none_or(|focus| *focus == menu || !focus.is_alive());
+            if !lost || state.lock.covers_screen() {
+                return;
+            }
+            // Smithay ends a popup grab only at the next input event; until
+            // then it would swallow this focus change too, and the keyboard
+            // would stay on the closed menu until you moved the mouse.
+            if let Some(keyboard) = state.seat.get_keyboard()
+                && keyboard.is_grabbed()
+            {
+                keyboard.unset_grab(state);
+            }
+            let target = owner
+                .filter(|window| state.space.elements().any(|shown| shown == window))
+                .or_else(|| state.space.elements().next_back().cloned());
+            state.focus_window(target.as_ref());
+        });
+    }
+
     /// A menu wants the input: clicks outside it close it, keys go to it.
     ///
     /// Reference: niri 26.04 `handlers/xdg_shell.rs` (`grab`). A grab is only
@@ -155,6 +184,7 @@ impl XdgShellHandler for Meridian {
         }
 
         let seat = self.seat.clone();
+        tracing::debug!("menu grab");
         let Ok(mut grab) = self.popups.grab_popup(root, popup, &seat, serial) else { return };
 
         if let Some(keyboard) = seat.get_keyboard() {
@@ -211,19 +241,36 @@ pub fn handle_commit(state: &mut Meridian, surface: &WlSurface) {
 }
 
 impl Meridian {
-    /// Keep a popup on screen, e.g. flip a menu that would run off the edge.
-    fn unconstrain_popup(&self, popup: &PopupSurface) {
+    /// Keep a menu on screen: slide or flip it (as its positioner allows)
+    /// so it fits on the monitor its window or shell surface is on.
+    pub fn unconstrain_popup(&self, popup: &PopupSurface) {
         let kind = PopupKind::Xdg(popup.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
-        let Some(window) = self.window_for_surface(&root) else { return };
-        let Some(output) = self.space.outputs().next() else { return };
-        let Some(output_geo) = self.space.output_geometry(output) else { return };
-        let Some(window_geo) = self.space.element_geometry(&window) else { return };
+
+        // Where the root surface is, in global coordinates, and its monitor.
+        let (root_loc, output_geo) = if let Some(window) = self.window_for_surface(&root) {
+            let Some(window_geo) = self.space.element_geometry(&window) else { return };
+            // The monitor the window is mostly on, not simply the first one.
+            let output = self.space.outputs_for_element(&window).into_iter().next().or_else(|| self.space.outputs().next().cloned());
+            let Some(output_geo) = output.and_then(|output| self.space.output_geometry(&output)) else { return };
+            (window_geo.loc, output_geo)
+        } else {
+            // A bar, dock or Find menu: the layer surface's own monitor.
+            let found = self.space.outputs().find_map(|output| {
+                let map = smithay::desktop::layer_map_for_output(output);
+                let layer = map.layer_for_surface(&root, smithay::desktop::WindowSurfaceType::TOPLEVEL)?;
+                let layer_geo = map.layer_geometry(layer)?;
+                let output_geo = self.space.output_geometry(output)?;
+                Some((output_geo.loc + layer_geo.loc, output_geo))
+            });
+            let Some(found) = found else { return };
+            found
+        };
 
         // The allowed area, expressed relative to the popup's parent.
         let mut target = output_geo;
         target.loc -= get_popup_toplevel_coords(&kind);
-        target.loc -= window_geo.loc;
+        target.loc -= root_loc;
 
         popup.with_pending_state(|state| {
             state.geometry = state.positioner.get_unconstrained_geometry(target);

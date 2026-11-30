@@ -39,8 +39,9 @@ impl SeatHandler for Meridian {
     }
 
     // Clients ask for a cursor shape here. The real-session backend draws it;
-    // nested, the host desktop draws the cursor and this is unused.
+    // nested, the host desktop draws the cursor, so we pass the shape on.
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
+        self.backend.show_cursor(&image);
         self.cursor_status = image;
         self.queue_redraw("cursor");
     }
@@ -55,6 +56,31 @@ impl SeatHandler for Meridian {
         // Note: the keyboard is locked during this call. Do not call
         // `seat.get_keyboard()` methods from here.
         self.focused_surface = focused.cloned();
+        tracing::debug!(
+            "keyboard focus: {}",
+            match focused {
+                None => "nothing",
+                Some(s) if self.window_for_surface(s).is_some() => "a window",
+                Some(s) if self.popups.find_popup(s).is_some() => "a menu",
+                Some(s) if crate::protocols::is_layer_surface(self, s) => "a shell surface",
+                Some(_) => "another surface",
+            }
+        );
+        if let Some(window) = focused.and_then(|surface| self.window_for_surface(surface)) {
+            self.last_focused_window = Some(window);
+        }
+        // The keyboard landed on the bar or dock, which never type: this is
+        // what happens when one of their menus closes (the popup grab hands
+        // the keyboard back to its parent). Give it to the top window
+        // instead, one step later, because the keyboard is locked right now.
+        if let Some(surface) = focused.filter(|surface| self.is_layer_without_keyboard(surface)).cloned() {
+            self.loop_handle.insert_idle(move |state| {
+                if state.focused_surface.as_ref() == Some(&surface) && !state.lock.covers_screen() {
+                    let top = state.space.elements().next_back().cloned();
+                    state.focus_window(top.as_ref());
+                }
+            });
+        }
         // The bar shows the focused app.
         self.ipc_broadcast();
     }

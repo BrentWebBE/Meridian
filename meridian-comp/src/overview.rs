@@ -118,7 +118,14 @@ impl Meridian {
 
     /// Send the focused window to another space; it disappears from this one.
     pub fn move_focused_to_space(&mut self, target: usize) {
-        let Some(window) = self.focused_window() else { return };
+        if let Some(window) = self.focused_window() {
+            self.move_window_to_space(&window, target);
+        }
+    }
+
+    /// Send `window` to another space; the next window on this one gets focus.
+    pub fn move_window_to_space(&mut self, window: &Window, target: usize) {
+        let window = window.clone();
         if target >= SPACE_COUNT || target == self.window_space(&window) {
             return;
         }

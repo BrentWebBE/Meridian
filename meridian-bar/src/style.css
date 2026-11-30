@@ -35,8 +35,77 @@ button.menu:hover {
   font-weight: 700;
 }
 
-.app-menu {
+/* The app name: click it for the window menu. */
+menubutton.window-menu-button > button {
+  min-height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 99px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--m-text);
+}
+
+menubutton.window-menu-button > button:hover,
+menubutton.window-menu-button > button:checked {
+  background: var(--m-surface-hover);
+}
+
+menubutton.window-menu-button > button:disabled {
+  color: var(--m-text);
+  opacity: 1;
+}
+
+menubutton.window-menu-button .arrow {
+  -gtk-icon-size: 12px;
   color: var(--m-text-muted);
+}
+
+menubutton.window-menu-button > button:disabled .arrow {
+  opacity: 0;
+}
+
+/* The window menu itself: a Terra panel, not a default GTK menu. */
+popover.window-menu > contents {
+  margin-top: 6px;
+  padding: 6px;
+  min-width: 220px;
+  /* Solid, unlike the 92% bar: menu text sits over arbitrary windows. */
+  background: var(--m-surface-raised);
+  color: var(--m-text);
+  border: 1px solid var(--m-border);
+  border-radius: 16px;
+  box-shadow: 0 10px 28px var(--m-shadow);
+  font-family: var(--m-font-ui);
+  font-size: 13px;
+  animation: window-menu-in 140ms ease-out;
+}
+
+popover.window-menu.no-motion > contents {
+  animation: none;
+}
+
+@keyframes window-menu-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+popover.window-menu modelbutton {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--m-text);
+}
+
+popover.window-menu modelbutton:hover,
+popover.window-menu modelbutton:focus-visible,
+popover.window-menu modelbutton:selected {
+  background: var(--m-surface-hover);
+}
+
+popover.window-menu separator {
+  margin: 4px 8px;
+  background: var(--m-border);
 }
 
 /* Workspace markers: slightly irregular "pebbles". */

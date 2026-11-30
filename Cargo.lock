@@ -782,6 +782,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "gio-unix"
+version = "0.22.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e099bbdf44c366ee73046d564b7ffdc8b370b69e2c082a89e49df1b5c85251b"
+dependencies = [
+ "gio",
+ "gio-unix-sys",
+ "glib",
+ "libc",
+]
+
+[[package]]
+name = "gio-unix-sys"
+version = "0.22.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7ef12a1e976cf8bdb26263fcfd5776bfd820d6dc21ce788127733cda1f50c31"
+dependencies = [
+ "gio-sys",
+ "glib-sys",
+ "gobject-sys",
+ "libc",
+ "system-deps",
+]
+
+[[package]]
 name = "gl"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1432,8 +1457,9 @@ dependencies = [
 
 [[package]]
 name = "meridian-bar"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
+ "gio-unix",
  "glib-unix",
  "gtk4",
  "gtk4-layer-shell",
@@ -1442,7 +1468,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-common"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "glib-unix",
  "gtk4",
@@ -1454,7 +1480,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-comp"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1477,7 +1503,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-desktop"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "gtk4",
  "gtk4-layer-shell",
@@ -1486,7 +1512,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-dock"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "glib-unix",
  "gtk4",
@@ -1496,7 +1522,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-launcher"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "async-channel",
  "glib-unix",
@@ -1508,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-lock"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "async-channel",
  "gtk4",
@@ -1520,7 +1546,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-notify"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "async-channel",
  "glib-unix",
@@ -1532,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-settings"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "gtk4",
  "meridian-common",
@@ -1540,7 +1566,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-testclient"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "wayland-client",
  "wayland-protocols",

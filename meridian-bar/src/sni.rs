@@ -135,17 +135,31 @@ impl Tray {
             return;
         }
 
-        // The returned id could be used to give the name up again; we keep
-        // it for as long as the bar runs, so it is not needed.
-        let _owner = gio::bus_own_name_on_connection(
-            &bus,
-            WATCHER_NAME,
-            gio::BusNameOwnerFlags::NONE,
-            |bus, _name| {
-                // Apps started before us wait for this signal to register.
-                let _ = bus.emit_signal(None, WATCHER_PATH, WATCHER_NAME, "StatusNotifierHostRegistered", None);
+        // Take the watcher name with a plain RequestName call. Not
+        // `bus_own_name_on_connection`: when the session bus goes away GLib
+        // calls its name-lost callback without a connection, and gio-rs 0.22
+        // unwraps that and aborts the whole bar (seen when a test session
+        // ended). A one-off call has no such callback.
+        const DO_NOT_QUEUE: u32 = 4;
+        const PRIMARY_OWNER: u32 = 1;
+        let signal_bus = bus.clone();
+        bus.call(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            Some(&(WATCHER_NAME, DO_NOT_QUEUE).to_variant()),
+            Some(glib::VariantTy::new("(u)").expect("valid type string")),
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+            move |reply| match reply.ok().and_then(|reply| reply.get::<(u32,)>()) {
+                Some((PRIMARY_OWNER,)) => {
+                    // Apps started before us wait for this signal to register.
+                    let _ = signal_bus.emit_signal(None, WATCHER_PATH, WATCHER_NAME, "StatusNotifierHostRegistered", None);
+                }
+                _ => eprintln!("meridian-bar: another tray is already running; ours stays empty"),
             },
-            |_bus, _name| eprintln!("meridian-bar: another tray is already running; ours stays empty"),
         );
     }
 

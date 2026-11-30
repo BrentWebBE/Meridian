@@ -5,7 +5,7 @@
 use std::os::unix::net::UnixListener;
 
 use anyhow::Context;
-use meridian_common::ipc::{self, Connection, Request, State, WindowInfo};
+use meridian_common::ipc::{self, Connection, Request, State, WindowAction, WindowInfo};
 use smithay::{
     desktop::Window,
     reexports::calloop::{Interest, Mode, PostAction, generic::Generic},
@@ -116,6 +116,23 @@ impl Meridian {
                 self.focus_window(top.as_ref());
             }
             Request::DebugPointer { title, x, y, button, pressed } => self.debug_pointer(&title, x, y, button, pressed),
+            Request::Window { id, action } => {
+                let Some(window) = self.windows.iter().find(|w| window_id(w) == Some(id)).cloned() else { return };
+                tracing::info!("window {id}: {action:?} (requested over IPC)");
+                match action {
+                    WindowAction::Close => {
+                        if let Some(toplevel) = window.toplevel() {
+                            toplevel.send_close();
+                        }
+                    }
+                    WindowAction::Minimize => self.minimize(&window),
+                    WindowAction::ToggleMaximize => self.toggle_maximize(&window),
+                    WindowAction::MoveToSpace(number) => {
+                        self.move_window_to_space(&window, (number as usize).saturating_sub(1))
+                    }
+                }
+                self.ipc_broadcast();
+            }
         }
     }
 
@@ -136,7 +153,13 @@ impl Meridian {
                 })
             })
         });
-        let Some(origin) = window.cloned().and_then(|window| self.space.element_location(&window)) else {
+        // An empty title means screen coordinates (for the bar, dock, Find).
+        let origin = if title.is_empty() {
+            Some(smithay::utils::Point::from((0, 0)))
+        } else {
+            window.cloned().and_then(|window| self.space.element_location(&window))
+        };
+        let Some(origin) = origin else {
             tracing::warn!("debug-pointer: no window titled {title:?}");
             return;
         };
@@ -182,6 +205,7 @@ impl Meridian {
                     app_id,
                     title,
                     focused: focused.as_ref() == Some(window),
+                    maximized: self.placement(window).restore.get().is_some(),
                 })
             })
             .collect();

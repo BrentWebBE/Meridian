@@ -36,6 +36,22 @@ pub struct WindowInfo {
     pub app_id: String,
     pub title: String,
     pub focused: bool,
+    /// Filling the usable area (title bar button, double-click, window menu).
+    #[serde(default)]
+    pub maximized: bool,
+}
+
+/// Something to do to one window, named by its id from the window list.
+/// The bar's window menu uses this: by the time a menu item is clicked the
+/// keyboard is on the menu, so "the focused window" would be the wrong target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WindowAction {
+    Close,
+    Minimize,
+    ToggleMaximize,
+    /// Counted from 1, like the space numbers in the bar.
+    MoveToSpace(u8),
 }
 
 /// Everything shell programs need to know about the desktop.
@@ -71,9 +87,12 @@ pub enum Request {
     ReloadConfig,
     /// A shell program is done with the keyboard: give it back to the top window.
     ReturnFocus,
+    /// Act on one window by id (see `WindowAction`).
+    Window { id: u32, action: WindowAction },
     /// Development builds of the compositor only (release builds ignore it):
     /// move the pointer to (x, y) relative to the top-left corner of the
-    /// window with this title, then press or release `button` if given.
+    /// window with this title (an empty title: of the screen), then press or
+    /// release `button` if given.
     /// Lets tests drive menus and clicks without a person.
     DebugPointer { title: String, x: i32, y: i32, button: Option<u32>, pressed: bool },
 }

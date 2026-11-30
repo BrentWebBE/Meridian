@@ -1,4 +1,4 @@
-//! Meridian's top bar: app-menu button and focused app on the left, status
+//! Meridian's top bar: Find button and the focused app's window menu on the left, status
 //! icons and the clock on the right.
 //!
 //! It is an ordinary GTK 4 program. What makes it a bar is the layer-shell
@@ -7,6 +7,7 @@
 
 mod sni;
 mod tray;
+mod window_menu;
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -56,25 +57,12 @@ fn build_ui(app: &gtk::Application) {
         .tooltip_text("Find apps and files")
         .build();
     menu_button.connect_clicked(|_| open_launcher());
-    let app_name = gtk::Label::builder().label("Desktop").css_classes(["app-name"]).build();
-
-    // The focused app's menus would go here. Showing another program's menus
-    // needs a protocol we do not speak yet, so this is a visual stub only.
-    let app_menu = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(14)
-        .css_classes(["app-menu"])
-        .tooltip_text("App menus are not available yet")
-        .visible(false)
-        .build();
-    for title in ["File", "Edit", "View", "Window"] {
-        app_menu.append(&gtk::Label::new(Some(title)));
-    }
+    // The focused app's name; click it for the window menu (window_menu.rs).
+    let window_menu = window_menu::WindowMenu::new(send);
 
     let left = gtk::Box::new(gtk::Orientation::Horizontal, 14);
     left.append(&menu_button);
-    left.append(&app_name);
-    left.append(&app_menu);
+    left.append(&window_menu.button);
     // Shown only when the compositor says it runs nested.
     let nested = gtk::Label::builder()
         .label("Nested dev mode")
@@ -152,7 +140,7 @@ fn build_ui(app: &gtk::Application) {
         ),
     );
 
-    watch_compositor(app_name, app_menu, spaces, nested);
+    watch_compositor(window_menu, spaces, nested);
 
     window.present();
 }
@@ -244,7 +232,7 @@ fn show_spaces(spaces: &gtk::Box, state: &State) {
 }
 
 /// Show the focused application's name and the spaces, as reported by the compositor.
-fn watch_compositor(app_name: gtk::Label, app_menu: gtk::Box, spaces: gtk::Box, nested: gtk::Label) {
+fn watch_compositor(window_menu: window_menu::WindowMenu, spaces: gtk::Box, nested: gtk::Label) {
     let connection = match Connection::connect() {
         Ok(connection) => connection,
         Err(err) => {
@@ -264,9 +252,7 @@ fn watch_compositor(app_name: gtk::Label, app_menu: gtk::Box, spaces: gtk::Box, 
                 // Only the newest snapshot matters.
                 if let Some(state) = states.last() {
                     shell::apply_mood(&state.theme);
-                    app_name.set_label(&focused_app_name(state));
-                    // Menus only make sense when an app is focused.
-                    app_menu.set_visible(state.windows.iter().any(|window| window.focused));
+                    window_menu.update(state, &focused_app_name(state));
                     show_spaces(&spaces, state);
                     nested.set_visible(state.nested);
                 }
