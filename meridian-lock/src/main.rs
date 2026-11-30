@@ -20,6 +20,24 @@ use meridian_common::{
 use zeroize::Zeroizing;
 
 fn main() -> glib::ExitCode {
+    // Development builds only: check a password read from stdin for the
+    // current user and print the outcome, so PAM behaviour (faillock,
+    // expired passwords) can be tested without the GUI. See
+    // scripts/pam-test.sh.
+    #[cfg(debug_assertions)]
+    if std::env::args().nth(1).as_deref() == Some("--check-password") {
+        let mut line = Zeroizing::new(String::new());
+        let _ = std::io::stdin().read_line(&mut line);
+        let password = Zeroizing::new(line.trim_end_matches('\n').to_string());
+        let user = glib::user_name().to_string_lossy().into_owned();
+        let (outcome, messages) = auth::check(&user, password);
+        println!("outcome: {outcome:?}");
+        for message in messages {
+            println!("pam: {message}");
+        }
+        return glib::ExitCode::SUCCESS;
+    }
+
     let app = gtk::Application::builder()
         .application_id("org.meridian.Lock")
         .build();
@@ -91,11 +109,14 @@ fn lock(app: &gtk::Application) {
     }
 
     // One window per monitor, now and for monitors plugged in later.
+    // One flag for all monitors' windows: true while a password check runs,
+    // so no second check can start from another monitor (audit #24).
+    let checking = Rc::new(Cell::new(false));
     let Some(display) = gdk::Display::default() else { return };
     let monitors = display.monitors();
     for index in 0..monitors.n_items() {
         if let Some(monitor) = monitors.item(index).and_downcast::<gdk::Monitor>() {
-            let window = build_window(app, &session_lock);
+            let window = build_window(app, &session_lock, &checking);
             session_lock.assign_window_to_monitor(&window, &monitor);
         }
     }
@@ -103,7 +124,7 @@ fn lock(app: &gtk::Application) {
         #[weak]
         app,
         move |session_lock, monitor| {
-            let window = build_window(&app, session_lock);
+            let window = build_window(&app, session_lock, &checking);
             session_lock.assign_window_to_monitor(&window, monitor);
         }
     ));
@@ -112,7 +133,11 @@ fn lock(app: &gtk::Application) {
     shell::watch_compositor(|state| shell::apply_mood(&state.theme), || {});
 }
 
-fn build_window(app: &gtk::Application, session_lock: &gtk4_session_lock::Instance) -> gtk::ApplicationWindow {
+fn build_window(
+    app: &gtk::Application,
+    session_lock: &gtk4_session_lock::Instance,
+    checking: &Rc<Cell<bool>>,
+) -> gtk::ApplicationWindow {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .css_classes(["lock-window"])
@@ -164,7 +189,12 @@ fn build_window(app: &gtk::Application, session_lock: &gtk4_session_lock::Instan
         .css_classes(["password"])
         .build();
     let unlock = gtk::Button::builder().label("Unlock").css_classes(["unlock"]).build();
-    let status = gtk::Label::builder().css_classes(["status"]).build();
+    let status = gtk::Label::builder()
+        .css_classes(["status"])
+        .wrap(true)
+        .justify(gtk::Justification::Center)
+        .max_width_chars(36)
+        .build();
 
     let card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -189,13 +219,33 @@ fn build_window(app: &gtk::Application, session_lock: &gtk4_session_lock::Instan
         .valign(gtk::Align::End)
         .vexpand(true)
         .build();
-    for (label, verb) in [("Sleep", "suspend"), ("Restart", "reboot"), ("Shut down", "poweroff")] {
+    for (label, method) in [("Sleep", "Suspend"), ("Restart", "Reboot"), ("Shut down", "PowerOff")] {
         let button = gtk::Button::builder().label(label).css_classes(["power"]).build();
+        // Ask systemd-logind directly, not interactively: its polkit rules
+        // decide, exactly as for the computer's power button (audit #24).
         button.connect_clicked(move |_| {
-            // systemd-logind lets the logged-in user do this without root.
-            if let Err(err) = std::process::Command::new("systemctl").arg(verb).spawn() {
-                eprintln!("meridian-lock: systemctl {verb} failed: {err}");
-            }
+            gtk::gio::bus_get(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE, move |bus| {
+                let Ok(bus) = bus else {
+                    eprintln!("meridian-lock: no system bus, cannot {method}");
+                    return;
+                };
+                bus.call(
+                    Some("org.freedesktop.login1"),
+                    "/org/freedesktop/login1",
+                    "org.freedesktop.login1.Manager",
+                    method,
+                    Some(&(false,).to_variant()),
+                    None,
+                    gtk::gio::DBusCallFlags::NONE,
+                    -1,
+                    gtk::gio::Cancellable::NONE,
+                    move |result| {
+                        if let Err(err) = result {
+                            eprintln!("meridian-lock: logind refused {method}: {err}");
+                        }
+                    },
+                );
+            });
         });
         power.append(&button);
     }
@@ -216,8 +266,7 @@ fn build_window(app: &gtk::Application, session_lock: &gtk4_session_lock::Instan
     window.set_child(Some(&overlay));
 
     // ---- checking the password ----------------------------------------------
-    // True while a check is running, so Enter cannot start a second one.
-    let checking = Rc::new(Cell::new(false));
+    let checking = Rc::clone(checking);
     let submit = {
         let session_lock = session_lock.clone();
         let password = password.clone();
@@ -241,11 +290,10 @@ fn build_window(app: &gtk::Application, session_lock: &gtk4_session_lock::Instan
 
             // PAM can take seconds; do it on a worker thread and get the
             // answer back through a channel.
-            let (sender, receiver) = async_channel::bounded::<bool>(1);
+            let (sender, receiver) = async_channel::bounded::<(auth::Outcome, Vec<String>)>(1);
             let user = user.clone();
             std::thread::spawn(move || {
-                let accepted = auth::check(&user, typed);
-                let _ = sender.send_blocking(accepted);
+                let _ = sender.send_blocking(auth::check(&user, typed));
             });
 
             let session_lock = session_lock.clone();
@@ -254,13 +302,13 @@ fn build_window(app: &gtk::Application, session_lock: &gtk4_session_lock::Instan
             let status = status.clone();
             let checking = Rc::clone(&checking);
             glib::spawn_future_local(async move {
-                let accepted = receiver.recv().await.unwrap_or(false);
+                let (outcome, messages) = receiver.recv().await.unwrap_or((auth::Outcome::Rejected, Vec::new()));
                 checking.set(false);
-                if accepted {
+                if outcome == auth::Outcome::Accepted {
                     // The `unlocked` signal then quits the program.
                     session_lock.unlock();
                 } else {
-                    status.set_label("That password is not right. Try again.");
+                    status.set_label(&outcome.text(&messages));
                     unlock.set_sensitive(true);
                     password.grab_focus();
                 }
