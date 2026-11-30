@@ -664,6 +664,24 @@ depends on how many other programs on the host have them loaded. The
 compositor's own heap, anonymous memory and binary come to about 30 MB, in
 line with step 0. Compare that figure, not total PSS, from now on.
 
+## Audit fixes (P0/P1, 2026-11-30)
+
+### Keyboard layout typo (#26)
+
+An unknown `[keyboard]` layout, variant or option made `meridian-comp` exit
+with status 1 before its socket existed (from a login manager: straight back
+to the greeter). Now it logs the error and tries the system default keymap,
+then plain US (`keymap_candidates` in `meridian-comp/src/state.rs`).
+
+| Check | Before (main) | After |
+|---|---|---|
+| `scripts/keyboard-fallback-test.sh` (`layout = "zz-not-a-layout"`) | FAIL: exit status 1, no socket | PASS: socket up, error logged |
+| Unit test `a_broken_keymap_falls_back...` | | pass |
+| Idle 60 s (QUICK baseline, seconds without input) | 0.04% CPU | 0.04% CPU (startup-only change) |
+
+Known limitation: the error is only in the session log; nothing on screen
+says the layout fell back yet.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

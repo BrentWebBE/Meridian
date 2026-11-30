@@ -260,15 +260,24 @@ impl Meridian {
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, backend.seat_name());
 
         // Keyboard layout from the config; empty strings mean "system default".
+        // A typo there must not keep you out of your session (audit #26):
+        // fall back to the system default, then to plain US.
         let keyboard = &config.keyboard;
-        let xkb = XkbConfig {
-            layout: &keyboard.layout,
-            variant: &keyboard.variant,
-            options: (!keyboard.options.is_empty()).then(|| keyboard.options.clone()),
-            ..XkbConfig::default()
-        };
-        seat.add_keyboard(xkb, keyboard.repeat_delay, keyboard.repeat_rate)
-            .context("failed to set up the keyboard: check [keyboard] in your config")?;
+        let mut added = false;
+        for (label, xkb) in keymap_candidates(keyboard) {
+            match seat.add_keyboard(xkb, keyboard.repeat_delay, keyboard.repeat_rate) {
+                Ok(_) => {
+                    added = true;
+                    break;
+                }
+                Err(err) => tracing::error!(
+                    "keyboard: could not load the {label} keymap ({err}); check [keyboard] in ~/.config/meridian/config.toml"
+                ),
+            }
+        }
+        if !added {
+            anyhow::bail!("failed to set up the keyboard: not even the US keymap loads (is xkeyboard-config installed?)");
+        }
         seat.add_pointer();
 
         let themes = Themes::load();
@@ -1061,6 +1070,19 @@ const TILED_STATES: [xdg_toplevel::State; 4] = [
 
 /// Prefer a Meridian program sitting next to our own binary. That makes
 /// `cargo run` use the freshly built bar and dock instead of installed ones.
+/// Keymaps to try, in order: the configured one, the system default
+/// (xkbcommon's built-in, or `XKB_DEFAULT_*`), then plain US.
+fn keymap_candidates(keyboard: &meridian_common::config::Keyboard) -> Vec<(&'static str, XkbConfig<'_>)> {
+    let configured = XkbConfig {
+        layout: &keyboard.layout,
+        variant: &keyboard.variant,
+        options: (!keyboard.options.is_empty()).then(|| keyboard.options.clone()),
+        ..XkbConfig::default()
+    };
+    let us = XkbConfig { layout: "us", ..XkbConfig::default() };
+    vec![("configured", configured), ("system default", XkbConfig::default()), ("US", us)]
+}
+
 fn resolve_program(program: &str) -> PathBuf {
     if !program.contains('/')
         && let Ok(exe) = std::env::current_exe()
@@ -1194,3 +1216,26 @@ space: &Space<Window>,
     feedback
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_broken_keymap_falls_back_to_the_system_default_then_us() {
+        let keyboard = meridian_common::config::Keyboard {
+            layout: "zz-not-a-layout".into(),
+            variant: String::new(),
+            options: "grp:nonsense".into(),
+            repeat_delay: 600,
+            repeat_rate: 25,
+        };
+        let candidates = keymap_candidates(&keyboard);
+        let labels: Vec<_> = candidates.iter().map(|(label, _)| *label).collect();
+        assert_eq!(labels, ["configured", "system default", "US"]);
+        assert_eq!(candidates[0].1.layout, "zz-not-a-layout");
+        assert_eq!(candidates[0].1.options.as_deref(), Some("grp:nonsense"));
+        assert_eq!(candidates[2].1.layout, "us");
+        assert!(candidates[2].1.options.is_none());
+    }
+}
