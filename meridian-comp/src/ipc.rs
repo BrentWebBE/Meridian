@@ -97,7 +97,9 @@ impl Meridian {
     fn ipc_handle(&mut self, request: Request) {
         // While locked, other programs cannot steer the desktop.
         // (`run_action` applies the same rule to actions.)
-        if self.lock.covers_screen() && !matches!(request, Request::Action(_)) {
+        // Synthetic input (development builds only) is let through: it takes
+        // the same lock-aware path as a real mouse, which the lock tests check.
+        if self.lock.covers_screen() && !matches!(request, Request::Action(_) | Request::DebugPointer { .. }) {
             return;
         }
         match request {
