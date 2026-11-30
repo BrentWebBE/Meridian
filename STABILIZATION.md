@@ -664,6 +664,29 @@ depends on how many other programs on the host have them loaded. The
 compositor's own heap, anonymous memory and binary come to about 30 MB, in
 line with step 0. Compare that figure, not total PSS, from now on.
 
+## Audit fixes (P0/P1, 2026-11-30)
+
+### Lock screen PAM handling (#24)
+
+- PAM's messages for the user are shown on the lock screen (never logged),
+  and the outcome is classified: wrong password, locked out by pam_faillock,
+  password expired (`NEW_AUTHTOK_REQD`), account expired.
+- One "checking" flag shared by every monitor's window: only one PAM check
+  at a time.
+- Power buttons (owner's decision: keep them) call logind's `Suspend`,
+  `Reboot`, `PowerOff` over D-Bus with `interactive=false`, so polkit rules
+  apply, instead of running `systemctl`.
+
+| Check | Result |
+|---|---|
+| Unit tests for the outcome classification and texts | 5 pass |
+| `scripts/lock-cycle-test.sh` | 20/20, PSS 64.5 -> 66.6 MB, fds 33 -> 33 |
+| `sudo scripts/pam-test.sh` (throwaway user: right password, faillock after 3 wrong, expired password) | **UNVERIFIED**: needs root; run `sudo scripts/pam-test.sh` |
+
+Not fixed: `PasswordEntry::text()` returns a GLib string copy of the
+password that we cannot wipe (our own copy is zeroized; GTK keeps the entry
+text in its secure buffer).
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.
