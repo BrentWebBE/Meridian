@@ -138,6 +138,7 @@ fn build_ui(app: &gtk::Application) {
             config_generation: 0,
             locked: false,
             nested: false,
+            osd: None,
         }),
         config: RefCell::new(config),
         hide_timer: RefCell::new(None),

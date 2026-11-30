@@ -109,8 +109,11 @@ impl Meridian {
             let action = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 Some(KeyAction::ChangeVt((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32))
             } else if state.lock.covers_screen() {
-                // Locked: no shortcuts, every key goes to the lock screen.
-                None
+                // Locked: no shortcuts, every key goes to the lock screen,
+                // except volume, brightness and media keys.
+                keys::find_action(&state.bindings, modifiers, &handle.raw_syms())
+                    .filter(Action::is_media)
+                    .map(KeyAction::Run)
             } else if state.shortcuts_inhibited() {
                 // A VM or remote desktop asked for every key
                 // (keyboard-shortcuts-inhibit-v1). Ctrl+Alt+F-keys above still work.

@@ -47,6 +47,15 @@ pub fn parse_bindings(config: &HashMap<String, Action>, mod_is_logo: bool) -> Ve
             Err(reason) => tracing::warn!("ignoring keybinding \"{combo}\": {reason}"),
         }
     }
+    // Media keys are built in: they apply even when the user's own
+    // [keybindings] replaced the defaults, unless that key is bound there.
+    for (name, action) in meridian_common::config::MEDIA_KEYS {
+        if let Ok((modifiers, keysym)) = parse_combo(name, mod_is_logo)
+            && !bindings.iter().any(|b| b.modifiers == modifiers && b.keysym == keysym)
+        {
+            bindings.push(Binding { modifiers, keysym, action: action.clone() });
+        }
+    }
     bindings
 }
 
@@ -105,6 +114,22 @@ mod tests {
         let (mods, sym) = parse_combo("mod+SHIFT+E", true).unwrap();
         assert!(mods.shift && mods.logo);
         assert_eq!(sym, Keysym::e);
+    }
+
+    #[test]
+    fn media_keys_are_built_in_unless_rebound() {
+        let mut config = HashMap::new();
+        config.insert("Mod+Return".to_string(), Action::SpawnTerminal);
+        config.insert("XF86AudioMute".to_string(), Action::Spawn("my-mixer".into()));
+        let bindings = parse_bindings(&config, true);
+        let action_for = |name: &str| {
+            let (_, sym) = parse_combo(name, true).unwrap();
+            bindings.iter().filter(|b| b.keysym == sym).map(|b| b.action.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(action_for("XF86AudioRaiseVolume"), [Action::VolumeUp]);
+        assert_eq!(action_for("XF86MonBrightnessDown"), [Action::BrightnessDown]);
+        // Rebound by the user: theirs wins, ours is not added as well.
+        assert_eq!(action_for("XF86AudioMute"), [Action::Spawn("my-mixer".into())]);
     }
 
     #[test]

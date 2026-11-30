@@ -717,6 +717,40 @@ monitor holding most of the window. Real-session behaviour, including direct
 scanout, is **UNVERIFIED**: in Terra, play a video fullscreen in a browser
 and check that the bar is hidden and Esc / F11 leaves fullscreen.
 
+## Feature 2: volume, brightness and media keys (#55, 2026-11-30)
+
+`meridian-comp/src/media_keys.rs` (worker thread), `meridian-bar/src/osd.rs`
+(display). Design change from the plan: the compositor does the work, not
+the bar. `watch_compositor` in the shell programs treats any line that is
+not a `State` as a broken connection, so a new event type would have cut
+off every running shell program; instead the result travels as an optional
+`osd` field in `State` (ignored by older programs), and the keys work even
+without the bar.
+
+- Volume/mute/mic: `wpctl` (5% steps, capped at 100%); brightness: sysfs
+  for the current value, logind `Session.SetBrightness` on `session/auto`
+  (5% steps, never 0); play/pause/next/previous: MPRIS on the playing player.
+- Built-in bindings (`MEDIA_KEYS`), kept even when `[keybindings]` replaces
+  the defaults, unless the user binds the key. They work while locked.
+- The bar shows icon, level bar and the percentage as text, for 1.5 s.
+  Created once, shown and hidden, never animated.
+
+| Check | Result |
+|---|---|
+| Unit tests (brightness steps, backlight, player, built-in bindings, OSD text, first-press rule) | 6 new, pass |
+| `scripts/osd-test.sh` (nested, private D-Bus, fake `wpctl`; your audio untouched) | ALL PASS: +5% with the 100% cap asked; level in the state; mute works while locked; play/pause without a player does nothing |
+| Screenshots | display at the bottom with "55%"; gone 3 s later |
+| Idle (drag-bench) before / after | 0.06 redraws/s both; 0.07% / 0.00% CPU |
+| Drag (drag-bench) before / after | **pending**: during these runs the nested window was not visible on the host, so no frames were drawn (the "before" build failed the same way then) |
+| `lock-cycle-test.sh` | 20/20, fds 34 -> 34 (one fd more than before this feature: the worker's channel) |
+| Tests / clippy / protocol-check | 46 -> 52 pass / clean / all PASS |
+
+**UNVERIFIED** (would change your real volume, brightness or players, so not
+run from here): in a Terra session press the volume keys (`wpctl get-volume
+@DEFAULT_AUDIO_SINK@` changes by 0.05), the brightness keys
+(`cat /sys/class/backlight/*/brightness` changes), and play/pause with a
+video playing in a browser.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

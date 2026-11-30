@@ -70,6 +70,9 @@ choose the GPU with `MERIDIAN_DRM_DEVICE=/dev/dri/cardN`.
 | Mod+O                    | overview: window thumbnails and spaces        |
 | Mod+T                    | switch between floating and tiled             |
 | Mod+F                    | full screen on / off for the focused window   |
+| Volume, mute, mic mute   | change the volume and show the level          |
+| Brightness up / down     | change the screen brightness, show the level  |
+| Play / pause, next, prev | steer the media player that is playing        |
 | Mod+D                    | keyboard to the dock (arrows, Enter, Esc)     |
 | Mod+L                    | lock the screen                               |
 | Mod+left-drag            | move a window (or drag its title bar)         |
@@ -94,9 +97,18 @@ section from `/usr/share/doc/meridian-git/config.toml` and edit it:
 
 Keys are modifiers (`Mod`, `Super`, `Alt`, `Ctrl`, `Shift`) and one XKB key
 name joined by `+`. Actions: `spawn-terminal`, `close-window`, `quit`,
-`toggle-layout`, `toggle-fullscreen`, `focus-next`, `focus-previous`, `screenshot`,
+`toggle-layout`, `toggle-fullscreen`, `volume-up`, `volume-down`,
+`volume-mute`, `mic-mute`, `brightness-up`, `brightness-down`,
+`media-play-pause`, `media-next`, `media-previous`, `focus-next`, `focus-previous`, `screenshot`,
 `toggle-overview`, `focus-dock`, `lock`, `{ spawn = "command" }`,
 `{ workspace = N }`, `{ move-to-workspace = N }`.
+
+The volume, brightness and media keys work without any `[keybindings]`
+entry, also while the screen is locked; bind the same key yourself to give
+it another job. Volume goes through PipeWire (`wpctl`), brightness through
+systemd-logind (no root needed), media keys through the player's MPRIS
+interface. The level shows for a moment at the bottom of the screen; turn
+that off with `[osd] enabled = false`.
 
 ## Find
 

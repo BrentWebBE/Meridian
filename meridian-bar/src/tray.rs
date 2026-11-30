@@ -79,20 +79,10 @@ async fn read_volume() -> Option<(f64, bool)> {
     )
     .ok()?;
     let (stdout, _) = process.communicate_utf8_future(None).await.ok()?;
-    parse_volume(&stdout?)
+    meridian_common::audio::parse_volume(&stdout?)
 }
 
-/// Parse `wpctl` output such as `Volume: 0.45` or `Volume: 0.45 [MUTED]`.
-fn parse_volume(output: &str) -> Option<(f64, bool)> {
-    let mut words = output.split_whitespace();
-    if words.next()? != "Volume:" {
-        return None;
-    }
-    let level: f64 = words.next()?.parse().ok()?;
-    Some((level, output.contains("[MUTED]")))
-}
-
-fn volume_icon(level: f64, muted: bool) -> &'static str {
+pub fn volume_icon(level: f64, muted: bool) -> &'static str {
     if muted || level <= 0.0 {
         "audio-volume-muted-symbolic"
     } else if level < 0.34 {
@@ -194,13 +184,6 @@ pub fn bell() -> gtk::Button {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn wpctl_output_is_parsed() {
-        assert_eq!(parse_volume("Volume: 0.45\n"), Some((0.45, false)));
-        assert_eq!(parse_volume("Volume: 1.00 [MUTED]\n"), Some((1.0, true)));
-        assert_eq!(parse_volume("error"), None);
-    }
 
     #[test]
     fn volume_icon_follows_level() {

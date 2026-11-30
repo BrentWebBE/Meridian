@@ -25,6 +25,7 @@ mod keys;
 mod layout;
 mod lock;
 mod logind;
+mod media_keys;
 mod overview;
 mod protocols;
 mod state;
@@ -141,6 +142,7 @@ fn main() -> anyhow::Result<()> {
     state.init_wallpaper();
     state.watch_config_files();
     state.idle_arm_timer();
+    state.start_media_keys();
     if !nested {
         state.start_logind();
     }
