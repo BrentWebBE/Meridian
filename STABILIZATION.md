@@ -664,6 +664,31 @@ depends on how many other programs on the host have them loaded. The
 compositor's own heap, anonymous memory and binary come to about 30 MB, in
 line with step 0. Compare that figure, not total PSS, from now on.
 
+## Performance harness: dragging (2026-11-30)
+
+`scripts/drag-bench.sh` measures what step 0 could not: frame time and CPU
+while a window is dragged (#36). It builds `meridian-comp` with the
+`synthetic-input` feature into `target/bench` (never packaged), opens one
+window with a server-side title bar (`meridian-testclient hold`), waits
+15 s idle, then drags the window by its title bar in a circle, 120 motion
+events per second for 10 s. A screenshot a quarter turn in shows the window
+moved (152 px left and down, as sent).
+
+Baseline (nested, release, `main` at 0c716f0 plus the harness), two runs:
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Idle redraws/s | 0.10 | 0.06 |
+| Idle CPU (/proc) | 0.60% (first seconds) | 0.07% |
+| Drag redraws/s | 118 | 118 |
+| Drag frame p50 / p95 / max | 0.14 / 0.35 / 0.68 ms | 0.12 / 0.29 / 0.58 ms |
+| Drag CPU (/proc) | 2.70% | 2.70% |
+
+Every feature PR from now on reports these numbers before and after. A
+regression is: idle above 0.1 redraws/s or 0.1% CPU, drag p95 more than 10%
+worse, or compositor heap+anon more than 5 MB higher after 10 minutes
+(`baseline-nested.sh`).
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

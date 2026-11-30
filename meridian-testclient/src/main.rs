@@ -7,6 +7,8 @@
 //!   meridian-testclient presentation
 //!       Shows a small window and asks wp-presentation when each of 5 frames
 //!       reached the screen.
+//!   meridian-testclient hold TITLE SECONDS
+//!       One window with a server-side title bar, kept open (drag-bench.sh).
 //!   meridian-testclient activation | shortcuts | pointer-lock
 //!       Interactive: open coloured windows and tell you what to click or
 //!       press (see interactive.rs).
@@ -53,6 +55,7 @@ struct State {
     feedback: Vec<Option<u32>>,
 }
 
+mod hold;
 mod interactive;
 
 fn main() {
@@ -60,6 +63,11 @@ fn main() {
     let result = match mode.as_str() {
         "security-context" => security_context(),
         "presentation" => presentation(),
+        "hold" => {
+            let title = std::env::args().nth(2).unwrap_or_else(|| "hold".into());
+            let seconds = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(30);
+            hold::run(&title, seconds)
+        }
         other => interactive::run(other).unwrap_or_else(|| {
             Err("usage: meridian-testclient security-context | presentation | activation | shortcuts | pointer-lock".into())
         }),

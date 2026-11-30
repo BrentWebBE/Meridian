@@ -137,9 +137,10 @@ impl Meridian {
     }
 
     /// Synthetic pointer input for tests, through the same code as a real
-    /// mouse. Compiled into development builds only: in a release build a
-    /// program on the IPC socket must never be able to click for you.
-    #[cfg(debug_assertions)]
+    /// mouse. Compiled into development builds only (and release builds made
+    /// with the `synthetic-input` feature for benchmarks): in a packaged
+    /// build a program on the IPC socket must never be able to click for you.
+    #[cfg(any(debug_assertions, feature = "synthetic-input"))]
     fn debug_pointer(&mut self, title: &str, x: i32, y: i32, button: Option<u32>, pressed: bool) {
         use smithay::backend::input::{ButtonState, InputTime};
         let window = self.windows.iter().find(|window| {
@@ -164,7 +165,8 @@ impl Meridian {
             return;
         };
         let time = InputTime::now();
-        tracing::info!("debug-pointer {title:?} at {x},{y} button {button:?} pressed {pressed} (window at {origin:?})");
+        // Debug level: benchmarks send hundreds of these per second.
+        tracing::debug!("debug-pointer {title:?} at {x},{y} button {button:?} pressed {pressed} (window at {origin:?})");
         self.idle_note_activity();
         let target: smithay::utils::Point<i32, smithay::utils::Logical> = origin + smithay::utils::Point::from((x, y));
         self.move_pointer(target.to_f64(), time);
@@ -175,7 +177,7 @@ impl Meridian {
         self.queue_redraw("input");
     }
 
-    #[cfg(not(debug_assertions))]
+    #[cfg(not(any(debug_assertions, feature = "synthetic-input")))]
     fn debug_pointer(&mut self, _title: &str, _x: i32, _y: i32, _button: Option<u32>, _pressed: bool) {
         tracing::warn!("debug-pointer ignored: only development builds accept synthetic input");
     }
