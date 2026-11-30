@@ -204,6 +204,13 @@ Changes apply as soon as the file is saved: the compositor and the shell
 programs watch it (inotify). The Settings app writes the same file. Keyboard
 layout and output scale still need a restart.
 
+Apps follow the mood: GTK 4, Qt 6 and browsers are told "dark" in Dusk and
+Night and "light" in Morning, live, through Terra's own settings portal
+(`meridian-portal`). It decides from the mood's surface colour, so your own
+`themes.toml` counts too, and it never writes to gsettings, so another
+desktop's choice stays as it is. Pin it with
+`[appearance] app-color-scheme = "light"`, `"dark"` or `"none"`.
+
 ### Launching apps
 
 ```toml

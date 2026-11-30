@@ -8,6 +8,7 @@ distribution terms matter for a release, check with someone qualified.
 | Component | License | Notes |
 |---|---|---|
 | This repository (`meridian-*` crates, scripts, packaging) | MIT | Chosen as a default in phase 1; never confirmed by the owner |
+| `meridian-portal` (our xdg-desktop-portal Settings backend) | MIT | Our own code (zbus, MIT). It runs under `xdg-desktop-portal` (LGPL-2.1-or-later, Arch package, separate process); nothing of it is linked or copied |
 
 Rust crates we depend on are listed in `Cargo.lock`; their licenses can be
 listed with `cargo license` (not yet audited). Notable: Smithay (MIT), GTK 4

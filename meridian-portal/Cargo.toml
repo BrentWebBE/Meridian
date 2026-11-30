@@ -1,0 +1,15 @@
+[package]
+name = "meridian-portal"
+description = "Terra's xdg-desktop-portal backend (Settings: colour scheme and accent from the mood)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+meridian-common.workspace = true
+zbus.workspace = true
+async-channel.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true

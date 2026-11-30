@@ -44,6 +44,7 @@ where to look.
 | Find | `cosmic-launcher` + `pop-launcher` plugins (apps, files, calc, windows) | — | |
 | Notifications | `cosmic-notifications` | — | |
 | Theme and moods | `libcosmic/cosmic-theme` (palettes, `corner_radii`); `cosmic-settings-daemon/src/theme.rs` (sunrise/sunset switch) | — | |
+| Apps' dark/light (`meridian-portal`) | `xdg-desktop-portal-cosmic` (Settings backend) — not read for this; written from the portal specification (`org.freedesktop.impl.portal.Settings`, `org.freedesktop.appearance`) | — | Colour scheme from the surface colour's luminance, not the mood's name, so custom themes work (#59) |
 | Window decorations, corners, shadows | cosmic-comp `appearance_settings`, `corner_radius` protocol | niri `layout/` decorations, shadows | |
 
 ## Reference benchmark

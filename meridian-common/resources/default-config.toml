@@ -36,6 +36,9 @@ theme = "morning"
 follow-time-of-day = true
 # An image (PNG or JPEG) to use instead of the drawn landscape. Empty = none.
 wallpaper = ""
+# Dark or light for apps (GTK 4, Qt 6, browsers), through Terra's settings
+# portal: "follow-mood" (dark in a dark mood), "light", "dark" or "none".
+app-color-scheme = "follow-mood"
 
 [keyboard]
 # XKB names, e.g. layout = "us", "be", "de". Empty = system default.
