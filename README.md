@@ -113,8 +113,14 @@ it, Esc closes. The strip at the bottom lists running apps.
 
 Mod+L (or "Lock the screen" in Find) starts `meridian-lock`. The compositor
 then shows only the lock screen and sends input nowhere else until the
-password is accepted. If the lock program crashes, the session stays locked
-and the program is started again.
+password is accepted: open menus close, apps lose the keyboard and pointer,
+and pointer locks (games, VMs) are released. While one lock screen holds the
+lock, no other program can take it over or end it.
+
+If the lock program crashes or does not start, the session stays locked:
+the screen stays blank, the program is started again (waiting 1 s, then
+longer, up to 30 s between tries), and a message says how to get in from a
+console (Ctrl+Alt+F3).
 
 Passwords are checked with PAM using `/etc/pam.d/meridian-lock`, which the
 package installs. Without that file `meridian-lock` refuses to lock, because

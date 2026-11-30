@@ -579,6 +579,7 @@ impl Meridian {
             focused,
             overview,
             lock: self.lock.covers_screen().then_some(self.lock.surfaces.as_slice()),
+            lock_hint: self.lock.hint(),
             cursor: Some(CursorFrame {
                 status: &self.cursor_status,
                 // Apps ask for a named cursor (cursor-shape-v1) or none at all.

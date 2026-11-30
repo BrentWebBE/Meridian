@@ -128,8 +128,10 @@ impl Meridian {
         if zone_changed {
             self.apply_layout();
         }
+        // Never while locked: the keyboard belongs to the lock screen (#21).
         if wants_keyboard
             && initial_configure_sent
+            && !self.lock.covers_screen()
             && self.focused_surface.as_ref() != Some(surface)
             && let Some(keyboard) = self.seat.get_keyboard()
         {

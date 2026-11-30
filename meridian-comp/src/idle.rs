@@ -280,7 +280,9 @@ impl Meridian {
         let inserted = self.loop_handle.insert_source(Timer::immediate(), move |_, _, state| {
             if state.lock_covers_all_outputs() || started.elapsed() > SLEEP_LOCK_WAIT {
                 if !state.lock_covers_all_outputs() {
-                    tracing::warn!("the lock screen did not appear in time; sleeping anyway");
+                    // The screen is blank and stays locked (the lock fails
+                    // closed), so sleeping now is safe.
+                    tracing::warn!("the lock screen did not appear in time; sleeping with the screen blanked and locked");
                 }
                 state.idle.sleep_inhibitor = None; // closing the fd lets logind continue
                 TimeoutAction::Drop
