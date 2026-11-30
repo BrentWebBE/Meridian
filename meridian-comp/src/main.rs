@@ -30,6 +30,7 @@ mod overview;
 mod protocols;
 mod state;
 mod stats;
+mod xdg_autostart;
 
 use anyhow::Context;
 use meridian_common::config::Config;
@@ -169,7 +170,14 @@ fn main() -> anyhow::Result<()> {
              the host. Log in through `meridian-session` to judge the real thing."
         );
         state.autostart();
+        // Your autostart apps belong to your real session, not to a test
+        // window. Development builds can opt in, for scripts/autostart-test.sh.
+        #[cfg(debug_assertions)]
+        if std::env::var_os("MERIDIAN_TEST_XDG_AUTOSTART").is_some() {
+            state.start_xdg_autostart(false);
+        }
     } else if managed {
+        // Starts XDG autostart too, once the systemd session is up.
         state.start_systemd_session();
     } else {
         tracing::warn!(
@@ -177,6 +185,7 @@ fn main() -> anyhow::Result<()> {
              processes and are not restarted if they crash"
         );
         state.autostart();
+        state.start_xdg_autostart(false);
     }
 
     if let Some((program, rest)) = args.split_first() {

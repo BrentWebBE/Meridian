@@ -27,6 +27,7 @@ pub struct Config {
     pub effects: Effects,
     pub idle: Idle,
     pub osd: Osd,
+    pub session: Session,
     /// Key combination (e.g. "Mod+Return") to action.
     pub keybindings: HashMap<String, Action>,
 }
@@ -109,6 +110,16 @@ pub struct Effects {
 }
 
 /// What happens when nobody touches the computer, and before it sleeps.
+/// Session start-up.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Session {
+    /// Start the apps in ~/.config/autostart and /etc/xdg/autostart.
+    pub xdg_autostart: bool,
+    /// File names there not to start, e.g. "org.gnome.Software.desktop".
+    pub xdg_autostart_skip: Vec<String>,
+}
+
 /// The on-screen display for volume and brightness keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]

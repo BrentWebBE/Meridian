@@ -751,6 +751,35 @@ run from here): in a Terra session press the volume keys (`wpctl get-volume
 (`cat /sys/class/backlight/*/brightness` changes), and play/pause with a
 video playing in a browser.
 
+## Feature 3: XDG autostart (#57, 2026-11-30)
+
+`meridian-comp/src/xdg_autostart.rs`: the freedesktop.org autostart rules
+(user folder overrides system folder by file name; `Hidden`,
+`X-GNOME-Autostart-enabled=false`, `OnlyShowIn`/`NotShowIn` with
+`Meridian`, `TryExec`, field codes and quoting in `Exec`). Folders are read
+on a worker thread; in a systemd session each app starts in its own scope
+(`systemd-run --user --scope`). Real session only (development builds can
+opt in nested with `MERIDIAN_TEST_XDG_AUTOSTART=1`, for the test).
+`[session] xdg-autostart`, `xdg-autostart-skip` (default skips
+`xapp-sn-watcher.desktop`, which competes with the bar's tray watcher).
+
+On the test laptop 14 of 34 entries in `/etc/xdg/autostart` would start
+(the rest are limited to GNOME or KDE), among them `kdeconnectd`, the GNOME
+Calls and Chatty daemons, the Evolution alarm notifier and fcitx5.
+
+| Check | Result |
+|---|---|
+| Unit tests (parsing, every skip rule, quoting, user over system) | 5 new, pass |
+| `scripts/autostart-test.sh` (fixture folders, 11 entries) | PASS: exactly the 3 expected start; nested without the switch starts nothing |
+| Drag, back to back with its base (media keys) | p50/p95/max 0.18/0.37/0.89 -> 0.20/0.33/0.81 ms; CPU 4.4 -> 4.0% (both higher than this morning's runs: host load) |
+| Idle | 0.06 redraws/s, 0.00% CPU |
+| `lock-cycle-test.sh` / protocol-check | 20/20, fds 34 -> 34 / all PASS |
+| Tests / clippy | 52 -> 57 pass / clean |
+
+**UNVERIFIED**: a real session. Log in to Terra, then
+`grep autostart: ~/.local/state/meridian/session.log` lists what started,
+and `systemctl --user list-units 'run-*.scope'` shows one scope per app.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

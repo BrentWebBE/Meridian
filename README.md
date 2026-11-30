@@ -167,6 +167,24 @@ Copy `/usr/share/doc/meridian-git/config.toml` (or
 terminal, autostart programs, keyboard layout, output scale, tiling gaps,
 pinned dock apps and keybindings.
 
+### Apps that start with the session
+
+Besides the `autostart` list in the config, Terra starts the apps that
+registered for login in `~/.config/autostart` and `/etc/xdg/autostart`, as
+other desktops do: entries meant for every desktop or for `Meridian`, not
+those marked `Hidden`, disabled, or limited to other desktops. A file in
+your own folder overrides the system's file of the same name (a copy with
+`Hidden=true` turns one off). Only in a real session, never nested.
+
+```toml
+[session]
+xdg-autostart = true
+xdg-autostart-skip = ["xapp-sn-watcher.desktop", "org.kde.kdeconnect.daemon.desktop"]
+```
+
+`xapp-sn-watcher` is skipped by default: it would compete with the bar's
+tray. If you set your own list, keep it in.
+
 ### Moods
 
 Terra has three moods: Morning, Dusk and Night. By default the mood follows

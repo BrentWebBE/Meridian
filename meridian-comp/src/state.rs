@@ -879,6 +879,42 @@ impl Meridian {
         }
     }
 
+    /// Start the apps of ~/.config/autostart and /etc/xdg/autostart
+    /// (issue #57). The folders are read on a worker thread. With `scopes`
+    /// (a systemd session) each app gets its own scope, so systemd can tell
+    /// them apart and stop them at logout.
+    pub fn start_xdg_autostart(&mut self, scopes: bool) {
+        if !self.config.session.xdg_autostart {
+            return;
+        }
+        let skip = self.config.session.xdg_autostart_skip.clone();
+        let (sender, receiver) = channel::<Vec<crate::xdg_autostart::Entry>>();
+        let inserted = self.loop_handle.insert_source(receiver, move |event, _, state| {
+            if let ChannelEvent::Msg(entries) = event {
+                for entry in entries {
+                    tracing::info!("autostart: {} ({})", entry.file, entry.argv.join(" "));
+                    let Some((program, args)) = entry.argv.split_first() else { continue };
+                    if scopes {
+                        let mut command = vec!["--user".to_string(), "--scope".into(), "--quiet".into(), "--".into(), program.clone()];
+                        command.extend(args.iter().cloned());
+                        state.spawn("systemd-run", &command);
+                    } else {
+                        state.spawn(program, args);
+                    }
+                }
+            }
+        });
+        if inserted.is_err() {
+            tracing::error!("could not start XDG autostart");
+            return;
+        }
+        std::thread::spawn(move || {
+            let folders = crate::xdg_autostart::folders();
+            let entries = crate::xdg_autostart::scan(&folders, &skip, crate::xdg_autostart::on_path);
+            let _ = sender.send(entries);
+        });
+    }
+
     /// Start the media-key worker (volume, brightness, players).
     pub fn start_media_keys(&mut self) {
         match crate::media_keys::start() {
@@ -955,9 +991,11 @@ impl Meridian {
                     // Our own programs are units now; start only what the
                     // user added to `autostart`.
                     state.autostart_matching(|program| !program.starts_with("meridian-"));
+                    state.start_xdg_autostart(true);
                 } else {
                     tracing::error!("could not start the systemd session; starting the shell programs directly");
                     state.autostart();
+                    state.start_xdg_autostart(false);
                 }
             }
         });
