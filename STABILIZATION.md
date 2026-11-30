@@ -689,6 +689,34 @@ regression is: idle above 0.1 redraws/s or 0.1% CPU, drag p95 more than 10%
 worse, or compositor heap+anon more than 5 MB higher after 10 minutes
 (`baseline-nested.sh`).
 
+## Feature 1: fullscreen windows (#53, 2026-11-30)
+
+`meridian-comp/src/fullscreen.rs`. A window that asks (F11, a video's
+button, or an app that starts fullscreen), `Mod+F`, or "Full Screen" in the
+bar's window menu fills its monitor. While the topmost window on a monitor is
+fullscreen, the bar and dock are drawn and hit-tested below the windows;
+notifications and the lock screen stay above. No title bar, corners or
+shadow (drawn straight from the surfaces, so direct scanout stays
+possible). Leaving brings back the old place and size. Tiling skips
+fullscreen windows.
+
+| Check | Before | After |
+|---|---|---|
+| `meridian-testclient fullscreen` (start fullscreen, request, IPC flag, leave, Mod+F action) | FAIL: no fullscreen configure | PASS |
+| Nested screenshots with the bar: before / fullscreen / after | | window over the bar without title bar; back afterwards |
+| Window menu shows "Full Screen" (synthetic click) | | yes |
+| `scripts/drag-bench.sh` idle | 0.06 redraws/s, 0.00% CPU | 0.06 redraws/s, 0.00% CPU |
+| `scripts/drag-bench.sh` drag frame p50 / p95 / max, CPU | 0.12 / 0.28 / 0.69 ms, 2.7% | 0.15 / 0.27 / 0.67 ms, 2.8% |
+| RSS over 10 minutes (`baseline-nested.sh`) | 283 MB (step 0) | 283 -> 284 MB, flat |
+| `scripts/lock-cycle-test.sh` | | 20/20, fds 33 -> 33 |
+| Tests / clippy / protocol-check | 45 | 46 pass / clean / all PASS |
+
+Known limits: a fullscreen window does not yet silence notifications (that
+comes with Focus, feature 5); with several monitors, fullscreen uses the
+monitor holding most of the window. Real-session behaviour, including direct
+scanout, is **UNVERIFIED**: in Terra, play a video fullscreen in a browser
+and check that the bar is hidden and Esc / F11 leaves fullscreen.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

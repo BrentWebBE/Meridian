@@ -15,6 +15,7 @@ mod backend;
 mod cursor;
 mod decorations;
 mod effects;
+mod fullscreen;
 mod grabs;
 mod handlers;
 mod input;

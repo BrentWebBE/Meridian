@@ -64,7 +64,8 @@ pub enum FrameHit {
 struct Decorated(Cell<bool>);
 
 pub fn is_decorated(window: &Window) -> bool {
-    window.user_data().get::<Decorated>().is_some_and(|flag| flag.0.get())
+    // A fullscreen window has no title bar (and no frame to click).
+    window.user_data().get::<Decorated>().is_some_and(|flag| flag.0.get()) && !crate::fullscreen::is_fullscreen(window)
 }
 
 fn set_decorated(window: &Window, decorated: bool) {

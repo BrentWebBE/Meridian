@@ -195,8 +195,11 @@ pub fn output_elements(renderer: &mut GlesRenderer, output: &Output, scene: &Sce
         return elements;
     }
 
-    // 2. Bar, dock, launcher, notifications.
-    layer_elements(renderer, output, scale, &[Layer::Overlay, Layer::Top], &mut elements);
+    // 2. Bar, dock, launcher, notifications. Under a fullscreen window the
+    // bar and dock (Top) go below the windows; notifications stay above.
+    let fullscreen_on_top = scene.overview.is_none() && crate::fullscreen::on_top(scene.space, output);
+    let above = if fullscreen_on_top { &[Layer::Overlay][..] } else { &[Layer::Overlay, Layer::Top][..] };
+    layer_elements(renderer, output, scale, above, &mut elements);
 
     // 3. Windows, or their thumbnails while the overview is open.
     match &scene.overview {
@@ -210,6 +213,9 @@ pub fn output_elements(renderer: &mut GlesRenderer, output: &Output, scene: &Sce
                 window_elements(renderer, scene.effects, window, rect, focused, scale, &mut elements);
             }
         }
+    }
+    if fullscreen_on_top {
+        layer_elements(renderer, output, scale, &[Layer::Top], &mut elements);
     }
 
     // 4. Desktop layers from clients, then our own wallpaper at the very bottom.
@@ -289,6 +295,18 @@ fn window_elements(
             .into_iter()
             .map(OutputElement::Surface),
         );
+    }
+
+    // Fullscreen: the surfaces as they are, edge to edge. No title bar,
+    // corners or shadow (and nothing in the way of direct scanout).
+    if crate::fullscreen::is_fullscreen(window) {
+        let origin: Point<i32, Physical> = (rect.loc - window.geometry().loc).to_physical_precise_round(scale);
+        elements.extend(
+            render_elements_from_surface_tree(renderer, toplevel.wl_surface(), origin, Scale::from(scale), 1.0, Kind::Unspecified)
+                .into_iter()
+                .map(OutputElement::Surface),
+        );
+        return;
     }
 
     // Our title bar, if this window lets us draw one.
