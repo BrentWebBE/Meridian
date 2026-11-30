@@ -1557,6 +1557,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "meridian-portal"
+version = "0.18.0"
+dependencies = [
+ "async-channel",
+ "futures-util",
+ "meridian-common",
+ "serde_json",
+ "zbus",
+]
+
+[[package]]
 name = "meridian-settings"
 version = "0.18.0"
 dependencies = [

@@ -69,6 +69,9 @@ if [ -f /usr/share/xdg-desktop-portal/meridian-portals.conf ] || [ -f "${XDG_CON
 else fail "no meridian-portals.conf: no portal backend is selected in a Terra session" "reinstall the meridian-git package"; fi
 fail "no screenshot or screencast portal: apps cannot capture the screen (the Print key still works)" \
     "no backend for this compositor exists yet (see STABILIZATION.md, step 3)"
+if [ -f /usr/share/xdg-desktop-portal/portals/meridian.portal ] && [ -x /usr/bin/meridian-portal ]; then
+    pass "Terra's settings portal is installed (apps follow the mood's dark or light)"
+else fail "Terra's settings portal (meridian-portal) is missing: apps do not follow the mood" "reinstall the meridian-git package"; fi
 if [ -n "$(bus_owner org.freedesktop.portal.Desktop)" ]; then pass "xdg-desktop-portal is on the bus"
 else fail "xdg-desktop-portal is not running" "systemctl --user start xdg-desktop-portal.service"; fi
 

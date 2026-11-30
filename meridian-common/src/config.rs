@@ -48,6 +48,9 @@ pub struct Appearance {
     pub follow_time_of_day: bool,
     /// Path to an image to use instead of the drawn landscape. Empty = none.
     pub wallpaper: String,
+    /// What apps are told through the Settings portal: "follow-mood"
+    /// (dark when the mood is dark), "light", "dark" or "none".
+    pub app_color_scheme: String,
 }
 
 impl Appearance {

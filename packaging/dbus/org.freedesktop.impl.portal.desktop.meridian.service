@@ -1,0 +1,5 @@
+# Started by D-Bus the first time xdg-desktop-portal asks for Terra's
+# settings (colour scheme and accent from the mood).
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.meridian
+Exec=/usr/bin/meridian-portal

@@ -780,6 +780,34 @@ Calls and Chatty daemons, the Evolution alarm notifier and fcitx5.
 `grep autostart: ~/.local/state/meridian/session.log` lists what started,
 and `systemctl --user list-units 'run-*.scope'` shows one scope per app.
 
+## Feature 4: apps follow the mood (#59, 2026-11-30)
+
+New crate `meridian-portal`: an xdg-desktop-portal backend for
+`org.freedesktop.impl.portal.Settings`, namespace `org.freedesktop.appearance`
+(`color-scheme`, `accent-color`, `contrast`). The mood comes from the
+compositor's IPC state; the scheme is dark when the mood's surface colour
+has a relative luminance below 0.5 (built in: Morning light, Dusk and Night
+dark). `SettingChanged` on every change. D-Bus activated
+(`org.freedesktop.impl.portal.desktop.meridian`), ends when the compositor's
+socket closes. Packaging: `meridian.portal`, the D-Bus service file, and
+`org.freedesktop.impl.portal.Settings=meridian;gtk` in `meridian-portals.conf`;
+terra-doctor checks it. Config: `[appearance] app-color-scheme`.
+
+| Check | Result |
+|---|---|
+| Unit tests (mood to scheme, config choice, luminance) | 3 new, pass |
+| `scripts/portal-test.sh` (real xdg-desktop-portal, private D-Bus, nested) | ALL PASS: Night -> color-scheme 1, accent published, Morning -> 2, `SettingChanged` sent, backend ends with the compositor |
+| GNOME Text Editor, Night then Morning (screenshots) | dark, then light, live |
+| Backend cost | RSS 5.6 MB; 0 CPU ticks over the run |
+| Compositor | unchanged apart from the config key |
+| Tests / clippy | 57 -> 60 pass / clean |
+
+**UNVERIFIED** (needs the installed package in a real session): with Terra
+in Night, `gdbus call --session --dest org.freedesktop.portal.Desktop
+--object-path /org/freedesktop/portal/desktop --method
+org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance
+color-scheme` prints `uint32 1`, and Firefox / GNOME apps are dark.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

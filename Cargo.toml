@@ -12,6 +12,7 @@ members = [
     "meridian-desktop",
     "meridian-lock",
     "meridian-testclient",
+    "meridian-portal",
 ]
 
 [workspace.package]
