@@ -170,6 +170,8 @@ pub enum Action {
     FocusDock,
     /// Lock the screen until the password is entered.
     Lock,
+    /// Fill the monitor with the focused window, or bring it back.
+    ToggleFullscreen,
     /// Run a command line (split on whitespace, no shell).
     Spawn(String),
 }

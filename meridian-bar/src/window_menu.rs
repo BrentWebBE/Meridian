@@ -119,6 +119,7 @@ fn model(window: &WindowInfo, state: &State, app_name: &str, can_open_new: bool)
     let size = gio::Menu::new();
     size.append(Some("Minimize"), Some("win.minimize"));
     size.append(Some(if window.maximized { "Restore" } else { "Maximize" }), Some("win.toggle-maximize"));
+    size.append(Some(if window.fullscreen { "Leave Full Screen" } else { "Full Screen" }), Some("win.toggle-fullscreen"));
     menu.append_section(None, &size);
 
     // Only the other spaces: moving to the one it is on would do nothing.
@@ -147,6 +148,7 @@ fn actions(target: &Rc<RefCell<Target>>, send: fn(&Request)) -> gio::SimpleActio
     for (name, action) in [
         ("minimize", WindowAction::Minimize),
         ("toggle-maximize", WindowAction::ToggleMaximize),
+        ("toggle-fullscreen", WindowAction::ToggleFullscreen),
         ("close", WindowAction::Close),
     ] {
         let simple = gio::SimpleAction::new(name, None);

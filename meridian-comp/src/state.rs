@@ -378,14 +378,18 @@ impl Meridian {
 
     /// The layer surface a click at `pos` would hit, if it is not covered by a window.
     pub fn layer_surface_under(&self, pos: Point<f64, Logical>) -> Option<LayerSurface> {
-        if let Some((layer, ..)) = self.layer_under(pos, &[Layer::Overlay, Layer::Top]) {
+        // Same order as drawing: under a fullscreen window the bar and dock
+        // (Top) are below the windows (fullscreen.rs).
+        let fullscreen = self.fullscreen_on_top_at(pos);
+        let above = if fullscreen { &[Layer::Overlay][..] } else { &[Layer::Overlay, Layer::Top][..] };
+        if let Some((layer, ..)) = self.layer_under(pos, above) {
             return Some(layer);
         }
         if self.space.element_under(pos).is_some() {
             return None;
         }
-        self.layer_under(pos, &[Layer::Bottom, Layer::Background])
-            .map(|(layer, ..)| layer)
+        let below = if fullscreen { &[Layer::Top, Layer::Bottom, Layer::Background][..] } else { &[Layer::Bottom, Layer::Background][..] };
+        self.layer_under(pos, below).map(|(layer, ..)| layer)
     }
 
     /// The surface under a point, with that surface's position in the space.
@@ -397,7 +401,9 @@ impl Meridian {
             return self.lock_surface_under(pos);
         }
 
-        if let Some((_, surface, loc)) = self.layer_under(pos, &[Layer::Overlay, Layer::Top]) {
+        let fullscreen = self.fullscreen_on_top_at(pos);
+        let above = if fullscreen { &[Layer::Overlay][..] } else { &[Layer::Overlay, Layer::Top][..] };
+        if let Some((_, surface, loc)) = self.layer_under(pos, above) {
             return Some((surface, loc));
         }
 
@@ -415,8 +421,8 @@ impl Meridian {
                 .map(|(surface, surface_loc)| (surface, (surface_loc + window_loc).to_f64()));
         }
 
-        self.layer_under(pos, &[Layer::Bottom, Layer::Background])
-            .map(|(_, surface, loc)| (surface, loc))
+        let below = if fullscreen { &[Layer::Top, Layer::Bottom, Layer::Background][..] } else { &[Layer::Bottom, Layer::Background][..] };
+        self.layer_under(pos, below).map(|(_, surface, loc)| (surface, loc))
     }
 
     /// Give `window` keyboard focus and raise it; `None` clears the focus.
@@ -531,7 +537,12 @@ impl Meridian {
 
         let Some(area) = self.usable_area() else { return };
         // Each space is arranged on its own; parked spaces are left alone.
-        let windows = self.space_windows(self.active_space);
+        // Fullscreen windows cover their monitor; the layout leaves them be.
+        let windows: Vec<_> = self
+            .space_windows(self.active_space)
+            .into_iter()
+            .filter(|window| !crate::fullscreen::is_fullscreen(window))
+            .collect();
         let Some(rects) = self.layout.arrange(area, windows.len()) else {
             // Floating: windows stay where they are, except that a title
             // bar must never end up underneath the top bar (this happens
@@ -829,6 +840,11 @@ impl Meridian {
                 }
             }
             Action::Quit => self.loop_signal.stop(),
+            Action::ToggleFullscreen => {
+                if let Some(window) = self.focused_window() {
+                    self.toggle_fullscreen(&window);
+                }
+            }
             Action::ToggleLayout => {
                 let next = match self.layout.kind() {
                     LayoutKind::Floating => LayoutKind::Tiled,

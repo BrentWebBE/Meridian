@@ -7,6 +7,8 @@
 //!   meridian-testclient presentation
 //!       Shows a small window and asks wp-presentation when each of 5 frames
 //!       reached the screen.
+//!   meridian-testclient fullscreen
+//!       Fullscreen request, leaving it, and the toggle-fullscreen action.
 //!   meridian-testclient hold TITLE SECONDS
 //!       One window with a server-side title bar, kept open (drag-bench.sh).
 //!   meridian-testclient activation | shortcuts | pointer-lock
@@ -55,6 +57,7 @@ struct State {
     feedback: Vec<Option<u32>>,
 }
 
+mod fullscreen;
 mod hold;
 mod interactive;
 
@@ -63,6 +66,7 @@ fn main() {
     let result = match mode.as_str() {
         "security-context" => security_context(),
         "presentation" => presentation(),
+        "fullscreen" => fullscreen::run(),
         "hold" => {
             let title = std::env::args().nth(2).unwrap_or_else(|| "hold".into());
             let seconds = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(30);

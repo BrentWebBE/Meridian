@@ -1,5 +1,6 @@
 //! xdg_shell: application windows ("toplevels") and popups (menus, tooltips).
 
+use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::{
     desktop::{
         PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, Window,
@@ -127,6 +128,26 @@ impl XdgShellHandler for Meridian {
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
         self.client_maximize(surface.wl_surface(), false);
+    }
+
+    /// F11, a video's fullscreen button (issue #53).
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, output: Option<WlOutput>) {
+        match self.window_for_surface(surface.wl_surface()) {
+            Some(window) => {
+                let output = output.as_ref().and_then(smithay::output::Output::from_resource);
+                self.set_fullscreen(&window, true, output);
+            }
+            // Not mapped yet: answer; the request can be repeated once it is.
+            None => {
+                surface.send_configure();
+            }
+        }
+    }
+
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        if let Some(window) = self.window_for_surface(surface.wl_surface()) {
+            self.set_fullscreen(&window, false, None);
+        }
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {

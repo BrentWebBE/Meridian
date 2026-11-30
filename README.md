@@ -12,6 +12,9 @@ What it has:
 - three moods (Morning, Dusk, Night) that follow the time of day, with a
   landscape wallpaper drawn in the mood's colors
 - rounded windows with shadows and title bars, floating or tiled, on four spaces
+- full screen for any window (F11 in apps, Mod+F, or "Full Screen" in the
+  window menu): it covers the bar and dock; notifications and the lock
+  screen still appear above it
 - a top bar with space markers, a tray and a window menu (click the app's
   name: new window, minimize, maximize, move to another space, close)
 - a dock that can stay, auto-hide, or step aside for Find
@@ -51,6 +54,12 @@ meridian-comp 2> ~/meridian.log
 
 or pick "Meridian" in your login manager. On a hybrid-graphics laptop you can
 choose the GPU with `MERIDIAN_DRM_DEVICE=/dev/dri/cardN`.
+
+`meridian-session` (what the login manager runs) leaves other sessions of
+the same user alone. If another desktop is already logged in (GNOME on
+another console, say), Terra starts without systemd integration: its shell
+programs are not restarted if they crash, and logging out of Terra does not
+stop anything of the other session.
 
 ## Keys
 
@@ -113,11 +122,21 @@ it, Esc closes. The strip at the bottom lists running apps.
 
 Mod+L (or "Lock the screen" in Find) starts `meridian-lock`. The compositor
 then shows only the lock screen and sends input nowhere else until the
-password is accepted. If the lock program crashes, the session stays locked
-and the program is started again.
+password is accepted: open menus close, apps lose the keyboard and pointer,
+and pointer locks (games, VMs) are released. While one lock screen holds the
+lock, no other program can take it over or end it.
+
+If the lock program crashes or does not start, the session stays locked:
+the screen stays blank, the program is started again (waiting 1 s, then
+longer, up to 30 s between tries), and a message says how to get in from a
+console (Ctrl+Alt+F3).
 
 Passwords are checked with PAM using `/etc/pam.d/meridian-lock`, which the
-package installs. Without that file `meridian-lock` refuses to lock, because
+package installs. The lock screen says why a password is refused: a wrong
+password, too many attempts (the account is locked for a while), or an
+expired password (change it on a console with `passwd`). Its Sleep, Restart
+and Shut down buttons ask systemd-logind, so the system's rules decide, as
+for the power button. Without that file `meridian-lock` refuses to lock, because
 no password could ever be accepted.
 
 ### Idle and sleep

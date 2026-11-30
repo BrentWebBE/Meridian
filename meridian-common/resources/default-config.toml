@@ -85,6 +85,7 @@ pinned = [
 # Key names are XKB keysym names (Return, Tab, space, a-z, F1, ...).
 #
 # Actions: "spawn-terminal", "close-window", "quit", "toggle-layout",
+# "toggle-fullscreen",
 # "focus-next", "focus-previous", "screenshot", "toggle-overview", "focus-dock", "lock",
 # { workspace = 2 }, { move-to-workspace = 2 }, { spawn = "command with args" }.
 
@@ -93,6 +94,7 @@ pinned = [
 "Mod+Q" = "close-window"
 "Mod+Shift+E" = "quit"
 "Mod+T" = "toggle-layout"
+"Mod+F" = "toggle-fullscreen"
 "Mod+Tab" = "focus-next"
 "Mod+Shift+Tab" = "focus-previous"
 "Print" = "screenshot"

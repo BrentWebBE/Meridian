@@ -39,6 +39,8 @@ pub struct WindowInfo {
     /// Filling the usable area (title bar button, double-click, window menu).
     #[serde(default)]
     pub maximized: bool,
+    #[serde(default)]
+    pub fullscreen: bool,
 }
 
 /// Something to do to one window, named by its id from the window list.
@@ -50,6 +52,7 @@ pub enum WindowAction {
     Close,
     Minimize,
     ToggleMaximize,
+    ToggleFullscreen,
     /// Counted from 1, like the space numbers in the bar.
     MoveToSpace(u8),
 }

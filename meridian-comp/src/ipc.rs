@@ -127,6 +127,7 @@ impl Meridian {
                     }
                     WindowAction::Minimize => self.minimize(&window),
                     WindowAction::ToggleMaximize => self.toggle_maximize(&window),
+                    WindowAction::ToggleFullscreen => self.toggle_fullscreen(&window),
                     WindowAction::MoveToSpace(number) => {
                         self.move_window_to_space(&window, (number as usize).saturating_sub(1))
                     }
@@ -208,6 +209,7 @@ impl Meridian {
                     title,
                     focused: focused.as_ref() == Some(window),
                     maximized: self.placement(window).restore.get().is_some(),
+                    fullscreen: crate::fullscreen::is_fullscreen(window),
                 })
             })
             .collect();
