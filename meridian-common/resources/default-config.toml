@@ -20,6 +20,15 @@ autostart = [
     "meridian-launcher --background",
 ]
 
+[session]
+# Also start the apps that registered for login in ~/.config/autostart and
+# /etc/xdg/autostart (only entries meant for every desktop, or for Meridian).
+xdg-autostart = true
+# File names there that should not start. xapp-sn-watcher would compete
+# with the bar's own tray for the same D-Bus name. If you set this list,
+# keep that entry in it.
+xdg-autostart-skip = ["xapp-sn-watcher.desktop"]
+
 [appearance]
 # "morning", "dusk" or "night". Ignored while follow-time-of-day is on.
 theme = "morning"
