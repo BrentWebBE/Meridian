@@ -111,7 +111,7 @@ times, CPU and memory once per second.
 
 **Licensing**
 
-- This repository is MIT. Other desktops (COSMIC, niri, KDE, GNOME) are
+- This repository is dual licensed, MIT OR Apache-2.0. Other desktops (COSMIC, niri, KDE, GNOME) are
   **reference only**: read them, never copy or line-by-line translate their
   code (much of it is GPL). Cite what shaped a design in a code comment and
   record it in [REFERENCE.md](REFERENCE.md).

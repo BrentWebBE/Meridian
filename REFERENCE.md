@@ -15,8 +15,8 @@ where to look.
 
 - Read, understand, write our own. **Never copy or line-by-line translate**
   code from a reference project. Most of COSMIC and niri is GPL-3.0; our code
-  is MIT (see [LICENSES.md](LICENSES.md)). Copying would put GPL code in an
-  MIT repository.
+  is MIT OR Apache-2.0 (see [LICENSES.md](LICENSES.md)). Copying would put
+  GPL code in a permissively licensed repository.
 - When a reference shaped our code, cite it in a comment: project, version,
   file or issue number, and what we took (the idea, not the text).
 - Reference versions are pinned so citations stay valid: COSMIC

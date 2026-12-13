@@ -47,8 +47,8 @@ What we ask:
   enough, for example "Written with Claude Code; reviewed and tested by me").
   A `Co-Authored-By` line in the commit is fine too.
 - **No copied code.** Agents sometimes reproduce code from other projects.
-  Meridian is MIT and must not contain code from GPL projects such as COSMIC or
-  niri; see [REFERENCE.md](REFERENCE.md).
+  Meridian is MIT OR Apache-2.0 and must not contain code from GPL projects
+  such as COSMIC or niri; see [REFERENCE.md](REFERENCE.md).
 - **Keep it small.** Large AI-generated rewrites are hard to review and will
   be asked to split up.
 - Do not paste secrets, private logs or other people's data into an AI tool
@@ -63,5 +63,11 @@ session's services that is useful to attach.
 
 ## License
 
-By contributing you agree that your contribution is licensed under the MIT
-license of this repository.
+Meridian is licensed under either of the Apache License, Version 2.0
+([LICENSE-APACHE](LICENSE-APACHE)) or the MIT license
+([LICENSE-MIT](LICENSE-MIT)), at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in Meridian by you, as defined in the Apache-2.0
+license, shall be dual licensed as above, without any additional terms or
+conditions.
