@@ -703,6 +703,22 @@ Not verified: a real crash of `meridian-lock` in a real session
 console `pkill -9 meridian-lock`; the screen must stay locked and the lock
 screen must come back within a few seconds).
 
+### Keyboard layout typo (#26)
+
+An unknown `[keyboard]` layout, variant or option made `meridian-comp` exit
+with status 1 before its socket existed (from a login manager: straight back
+to the greeter). Now it logs the error and tries the system default keymap,
+then plain US (`keymap_candidates` in `meridian-comp/src/state.rs`).
+
+| Check | Before (main) | After |
+|---|---|---|
+| `scripts/keyboard-fallback-test.sh` (`layout = "zz-not-a-layout"`) | FAIL: exit status 1, no socket | PASS: socket up, error logged |
+| Unit test `a_broken_keymap_falls_back...` | | pass |
+| Idle 60 s (QUICK baseline, seconds without input) | 0.04% CPU | 0.04% CPU (startup-only change) |
+
+Known limitation: the error is only in the session log; nothing on screen
+says the layout fell back yet.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.
