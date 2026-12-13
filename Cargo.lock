@@ -1570,6 +1570,7 @@ version = "0.18.0"
 dependencies = [
  "wayland-client",
  "wayland-protocols",
+ "wayland-protocols-wlr",
 ]
 
 [[package]]

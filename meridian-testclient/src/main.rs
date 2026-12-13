@@ -7,6 +7,8 @@
 //!   meridian-testclient presentation
 //!       Shows a small window and asks wp-presentation when each of 5 frames
 //!       reached the screen.
+//!   meridian-testclient lock-takeover | lock-isolation
+//!       Session lock checks, see lock.rs.
 //!   meridian-testclient activation | shortcuts | pointer-lock
 //!       Interactive: open coloured windows and tell you what to click or
 //!       press (see interactive.rs).
@@ -54,14 +56,17 @@ struct State {
 }
 
 mod interactive;
+mod lock;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
     let result = match mode.as_str() {
         "security-context" => security_context(),
         "presentation" => presentation(),
+        "lock-takeover" => lock::takeover(),
+        "lock-isolation" => lock::isolation(),
         other => interactive::run(other).unwrap_or_else(|| {
-            Err("usage: meridian-testclient security-context | presentation | activation | shortcuts | pointer-lock".into())
+            Err("usage: meridian-testclient security-context | presentation | lock-takeover | lock-isolation | activation | shortcuts | pointer-lock".into())
         }),
     };
     match result {

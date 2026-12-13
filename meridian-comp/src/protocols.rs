@@ -116,6 +116,9 @@ impl Meridian {
     /// Activate a pending constraint on `surface` if the pointer is over it
     /// (and inside its region, when one is set).
     pub fn maybe_activate_constraint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>) {
+        if self.lock.covers_screen() {
+            return;
+        }
         // Only the window with the keyboard may hold the pointer.
         let mut root = surface.clone();
         while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {

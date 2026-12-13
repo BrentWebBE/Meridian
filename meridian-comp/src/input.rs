@@ -194,6 +194,10 @@ impl Meridian {
     /// `target`: nowhere while the app under it holds a pointer lock, and
     /// only inside its region while the app confines it.
     fn constrain_motion(&self, current: Point<f64, Logical>, target: Point<f64, Logical>) -> Point<f64, Logical> {
+        // While locked no app may hold the pointer: it belongs to the lock screen (#21).
+        if self.lock.covers_screen() {
+            return target;
+        }
         let Some(pointer) = self.seat.get_pointer() else { return target };
         let (Some(surface), Some(origin)) = (pointer.current_focus(), self.surface_under(current).map(|(_, loc)| loc)) else {
             return target;
@@ -238,7 +242,9 @@ impl Meridian {
         pointer.frame(self);
 
         // Entering a surface that asked to lock or confine the pointer.
-        if let Some((surface, _)) = under {
+        if let Some((surface, _)) = under
+            && !self.lock.covers_screen()
+        {
             self.maybe_activate_constraint(&surface, &pointer);
         }
     }
