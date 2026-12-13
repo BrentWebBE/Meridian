@@ -664,6 +664,108 @@ depends on how many other programs on the host have them loaded. The
 compositor's own heap, anonymous memory and binary come to about 30 MB, in
 line with step 0. Compare that figure, not total PSS, from now on.
 
+## Audit fixes (P0/P1, 2026-11-30)
+
+The audit (issue #40) found two P0 and five P1 problems. They are fixed
+before any new feature.
+
+### Lock ownership, isolation, fail closed (#20, #21, #22)
+
+One cause: the lock had no owner and no single "enter locked mode" step.
+`meridian-comp/src/lock.rs` now has both:
+
+- **One owner.** While a lock program holds the lock, another client's lock
+  request is answered with `finished`. A new lock is accepted only when the
+  owner is gone, and then only from a `meridian-lock` process the
+  compositor started (checked by process id). While we wait for our own lock
+  screen (idle, sleep, `loginctl`), other programs cannot lock first.
+- **Entering the lock** closes menus and their grabs, ends keyboard and
+  pointer grabs, releases pointer locks, and moves pointer focus to the lock
+  surface (or nothing). Layer surfaces cannot take the keyboard while locked,
+  and pointer constraints are ignored.
+- **Fails closed** (owner's decision): if the lock program crashes or does
+  not start within 5 s, the session stays locked and blank, one watchdog
+  restarts it with growing pauses (1, 2, 4 ... 30 s), and a message in the
+  mood's colours says to use Ctrl+Alt+F3. Before sleep the compositor still
+  waits at most 3 s, then sleeps with the screen blank and locked.
+
+| Check | Before (main) | After |
+|---|---|---|
+| `meridian-testclient lock-takeover` | FAIL: a second client got the lock and its unlock ended the session lock | PASS |
+| `meridian-testclient lock-isolation` (debug build) | FAIL: the window kept pointer focus; a layer surface got the keyboard | PASS: only the lock surface gets input, a click lands on it |
+| `scripts/lock-fail-closed-test.sh` (no `meridian-lock` anywhere) | FAIL: unlocked after 12 s | PASS: locked after 12 s, 3 restart attempts, hint on screen |
+| `scripts/lock-cycle-test.sh` | | 20/20; PSS 79.0 -> 79.3 MB; fds 33 -> 33; no lock program left |
+| Idle, 60 s, `baseline-nested.sh` (QUICK) | 0.04% CPU, 0.06 redraws/s | 0.00% CPU, 0.02 redraws/s |
+| Tests / clippy | 45 pass / clean | 47 pass / clean |
+
+Not verified: a real crash of `meridian-lock` in a real session
+(**UNVERIFIED**: in a Terra session press Super+L, then from another
+console `pkill -9 meridian-lock`; the screen must stay locked and the lock
+screen must come back within a few seconds).
+
+### Keyboard layout typo (#26)
+
+An unknown `[keyboard]` layout, variant or option made `meridian-comp` exit
+with status 1 before its socket existed (from a login manager: straight back
+to the greeter). Now it logs the error and tries the system default keymap,
+then plain US (`keymap_candidates` in `meridian-comp/src/state.rs`).
+
+| Check | Before (main) | After |
+|---|---|---|
+| `scripts/keyboard-fallback-test.sh` (`layout = "zz-not-a-layout"`) | FAIL: exit status 1, no socket | PASS: socket up, error logged |
+| Unit test `a_broken_keymap_falls_back...` | | pass |
+| Idle 60 s (QUICK baseline, seconds without input) | 0.04% CPU | 0.04% CPU (startup-only change) |
+
+Known limitation: the error is only in the session log; nothing on screen
+says the layout fell back yet.
+
+### Lock screen PAM handling (#24)
+
+- PAM's messages for the user are shown on the lock screen (never logged),
+  and the outcome is classified: wrong password, locked out by pam_faillock,
+  password expired (`NEW_AUTHTOK_REQD`), account expired.
+- One "checking" flag shared by every monitor's window: only one PAM check
+  at a time.
+- Power buttons (owner's decision: keep them) call logind's `Suspend`,
+  `Reboot`, `PowerOff` over D-Bus with `interactive=false`, so polkit rules
+  apply, instead of running `systemctl`.
+
+| Check | Result |
+|---|---|
+| Unit tests for the outcome classification and texts | 5 pass |
+| `scripts/lock-cycle-test.sh` | 20/20, PSS 64.5 -> 66.6 MB, fds 33 -> 33 |
+| `sudo scripts/pam-test.sh` on the test laptop (owner ran it, 2026-11-30) | PASS: right password Accepted; with a faillock lockout the right password gives LockedOut and PAM's "The account is locked due to 3 failed logins. (10 minutes left to unlock)" is shown; expired password gives PasswordExpired with PAM's "You are required to change your password immediately" |
+
+Finding from the hardware run: the lock screen runs as the user, so
+pam_faillock can only count its failures when `/run/faillock/<user>`
+already exists (the folder is root's). For a brand-new account the first
+run counted nothing; on the owner's account the file exists (owned by the
+user), so three typos at the lock screen do lock the account for 10 minutes,
+as the audit said. The lock screen now says so instead of "password not
+right".
+
+Not fixed: `PasswordEntry::text()` returns a GLib string copy of the
+password that we cannot wipe (our own copy is zeroized; GTK keeps the entry
+text in its secure buffer).
+
+### Session script and other sessions (#23)
+
+`packaging/session/meridian-session` stopped `graphical-session.target` and
+unset `WAYLAND_DISPLAY` and the `XDG_*` variables in the user's systemd
+manager, which every session of that user shares. Now:
+
+- if another graphical session is already running (its
+  `graphical-session.target` is active and ours is not), Terra runs without
+  `--session` and changes nothing in systemd;
+- on exit it stops only `meridian-session.target`;
+- it unsets its variables only while the manager still says
+  `XDG_CURRENT_DESKTOP=Meridian`.
+
+| Check | Before (main) | After |
+|---|---|---|
+| `scripts/session-script-test.sh` (fake systemctl, 10 checks) | 5 FAIL | 10 PASS |
+| `shellcheck` | | clean |
+| Two real sessions (GNOME on VT2, Terra on VT3, log out of Terra) | | **UNVERIFIED**: on VT2 afterwards, `systemctl --user is-active graphical-session.target` must say `active` and `systemctl --user show-environment \| grep WAYLAND_DISPLAY` must show GNOME's value |
 ## Performance harness: dragging (2026-11-30)
 
 `scripts/drag-bench.sh` measures what step 0 could not: frame time and CPU

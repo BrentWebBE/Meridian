@@ -27,7 +27,7 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Physical, Point, Transform},
+    utils::{Logical, Physical, Point, Size, Transform},
     wayland::{
         compositor::with_states,
         shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData, decoration::XdgDecorationHandler},
@@ -422,6 +422,69 @@ impl Meridian {
             toplevel.send_configure();
         }
     }
+}
+
+/// A short message painted once into a buffer, with its size on screen.
+pub struct Message {
+    pub buffer: MemoryRenderBuffer,
+    pub size: Size<i32, Logical>,
+}
+
+/// Scale the message is painted at: sharp on 1x and 2x monitors.
+const MESSAGE_SCALE: i32 = 2;
+
+/// Paint `text` (lines separated by `\n`) on a rounded panel in the mood's
+/// colours: ink on surface, the same pair as title bars, so the contrast is
+/// the theme's. Used on the blank lock screen when the lock program failed.
+pub fn paint_message(text: &str, theme: Theme) -> Option<Message> {
+    let font = {
+        let mut font = pango::FontDescription::from_string("DM Sans, sans-serif");
+        font.set_absolute_size(16.0 * pango::SCALE as f64);
+        font
+    };
+    // Measure first, on a scratch surface.
+    let (text_w, text_h) = {
+        let scratch = cairo::ImageSurface::create(cairo::Format::ARgb32, 1, 1).ok()?;
+        let cr = cairo::Context::new(&scratch).ok()?;
+        let layout = pangocairo::functions::create_layout(&cr);
+        layout.set_font_description(Some(&font));
+        layout.set_text(text);
+        layout.pixel_size()
+    };
+    let padding = 24;
+    let (width, height) = (text_w + 2 * padding, text_h + 2 * padding);
+    let mut surface =
+        cairo::ImageSurface::create(cairo::Format::ARgb32, width * MESSAGE_SCALE, height * MESSAGE_SCALE).ok()?;
+    {
+        let cr = cairo::Context::new(&surface).ok()?;
+        cr.scale(MESSAGE_SCALE as f64, MESSAGE_SCALE as f64);
+        let (w, h, r) = (width as f64, height as f64, 16.0);
+        cr.new_path();
+        cr.arc(r, r, r, std::f64::consts::PI, 1.5 * std::f64::consts::PI);
+        cr.arc(w - r, r, r, 1.5 * std::f64::consts::PI, 0.0);
+        cr.arc(w - r, h - r, r, 0.0, 0.5 * std::f64::consts::PI);
+        cr.arc(r, h - r, r, 0.5 * std::f64::consts::PI, std::f64::consts::PI);
+        cr.close_path();
+        set_color(&cr, theme.surface);
+        cr.fill().ok()?;
+        let layout = pangocairo::functions::create_layout(&cr);
+        layout.set_font_description(Some(&font));
+        layout.set_text(text);
+        set_color(&cr, theme.ink);
+        cr.move_to(padding as f64, padding as f64);
+        pangocairo::functions::show_layout(&cr, &layout);
+    }
+    surface.flush();
+    let pixels = surface.data().ok()?;
+    let buffer = MemoryRenderBuffer::from_slice(
+        &pixels,
+        Fourcc::Argb8888,
+        (width * MESSAGE_SCALE, height * MESSAGE_SCALE),
+        MESSAGE_SCALE,
+        Transform::Normal,
+        None,
+    );
+    Some(Message { buffer, size: (width, height).into() })
 }
 
 #[cfg(test)]

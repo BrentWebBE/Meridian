@@ -7,6 +7,8 @@
 //!   meridian-testclient presentation
 //!       Shows a small window and asks wp-presentation when each of 5 frames
 //!       reached the screen.
+//!   meridian-testclient lock-takeover | lock-isolation
+//!       Session lock checks, see lock.rs.
 //!   meridian-testclient hold TITLE SECONDS
 //!       One window with a server-side title bar, kept open (drag-bench.sh).
 //!   meridian-testclient activation | shortcuts | pointer-lock
@@ -57,19 +59,22 @@ struct State {
 
 mod hold;
 mod interactive;
+mod lock;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
     let result = match mode.as_str() {
         "security-context" => security_context(),
         "presentation" => presentation(),
+        "lock-takeover" => lock::takeover(),
+        "lock-isolation" => lock::isolation(),
         "hold" => {
             let title = std::env::args().nth(2).unwrap_or_else(|| "hold".into());
             let seconds = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(30);
             hold::run(&title, seconds)
         }
         other => interactive::run(other).unwrap_or_else(|| {
-            Err("usage: meridian-testclient security-context | presentation | activation | shortcuts | pointer-lock".into())
+            Err("usage: meridian-testclient security-context | presentation | lock-takeover | lock-isolation | hold | activation | shortcuts | pointer-lock".into())
         }),
     };
     match result {
