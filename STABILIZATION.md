@@ -748,6 +748,25 @@ Not fixed: `PasswordEntry::text()` returns a GLib string copy of the
 password that we cannot wipe (our own copy is zeroized; GTK keeps the entry
 text in its secure buffer).
 
+### Session script and other sessions (#23)
+
+`packaging/session/meridian-session` stopped `graphical-session.target` and
+unset `WAYLAND_DISPLAY` and the `XDG_*` variables in the user's systemd
+manager, which every session of that user shares. Now:
+
+- if another graphical session is already running (its
+  `graphical-session.target` is active and ours is not), Terra runs without
+  `--session` and changes nothing in systemd;
+- on exit it stops only `meridian-session.target`;
+- it unsets its variables only while the manager still says
+  `XDG_CURRENT_DESKTOP=Meridian`.
+
+| Check | Before (main) | After |
+|---|---|---|
+| `scripts/session-script-test.sh` (fake systemctl, 10 checks) | 5 FAIL | 10 PASS |
+| `shellcheck` | | clean |
+| Two real sessions (GNOME on VT2, Terra on VT3, log out of Terra) | | **UNVERIFIED**: on VT2 afterwards, `systemctl --user is-active graphical-session.target` must say `active` and `systemctl --user show-environment \| grep WAYLAND_DISPLAY` must show GNOME's value |
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

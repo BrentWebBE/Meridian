@@ -52,6 +52,12 @@ meridian-comp 2> ~/meridian.log
 or pick "Meridian" in your login manager. On a hybrid-graphics laptop you can
 choose the GPU with `MERIDIAN_DRM_DEVICE=/dev/dri/cardN`.
 
+`meridian-session` (what the login manager runs) leaves other sessions of
+the same user alone. If another desktop is already logged in (GNOME on
+another console, say), Terra starts without systemd integration: its shell
+programs are not restarted if they crash, and logging out of Terra does not
+stop anything of the other session.
+
 ## Keys
 
 `Mod` is **Super** in a real session and **Alt** when nested.
