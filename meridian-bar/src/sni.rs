@@ -14,7 +14,12 @@
 //! Everything here is asynchronous: a call to another program never makes
 //! the bar wait for the answer.
 
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use gtk::{gdk, gio, glib, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -54,6 +59,37 @@ struct Item {
     /// Kept so the subscriptions end when the item goes away.
     name_watch: RefCell<Option<gio::WatcherId>>,
     signals: RefCell<Option<gio::SignalSubscriptionId>>,
+    /// When the icon was last activated, to treat a double-click as one.
+    last_activate: Cell<Option<Instant>>,
+}
+
+/// Clicks on the same icon closer together than this count as one: a
+/// double-click must not activate the app twice (issue #45).
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+
+fn is_repeat_click(last: Option<Instant>, now: Instant) -> bool {
+    last.is_some_and(|last| now.saturating_duration_since(last) < DOUBLE_CLICK)
+}
+
+/// What a request to open a tray menu should do, given the menu state.
+#[derive(Debug, PartialEq, Eq)]
+enum MenuRequest {
+    /// Nothing open or on its way: fetch and show the menu.
+    Fetch,
+    /// A menu is open: close it (clicking again toggles it away).
+    Close,
+    /// A menu is being fetched: do nothing, or menus would pile up.
+    Ignore,
+}
+
+fn menu_request(open: bool, loading: bool) -> MenuRequest {
+    if open {
+        MenuRequest::Close
+    } else if loading {
+        MenuRequest::Ignore
+    } else {
+        MenuRequest::Fetch
+    }
 }
 
 struct Tray {
@@ -62,6 +98,9 @@ struct Tray {
     /// Items by their id, "busname/path".
     items: RefCell<HashMap<String, Rc<Item>>>,
     bus: RefCell<Option<gio::DBusConnection>>,
+    /// The one tray menu that may be open, and whether one is being fetched.
+    menu_window: RefCell<Option<gtk::Window>>,
+    menu_loading: Cell<bool>,
 }
 
 /// Build the tray widget and start serving the watcher.
@@ -75,6 +114,8 @@ pub fn tray() -> gtk::Box {
         row: row.clone(),
         items: RefCell::new(HashMap::new()),
         bus: RefCell::new(None),
+        menu_window: RefCell::new(None),
+        menu_loading: Cell::new(false),
     });
 
     gio::bus_get(gio::BusType::Session, gio::Cancellable::NONE, move |result| match result {
@@ -184,6 +225,7 @@ impl Tray {
             menu: RefCell::new(None),
             name_watch: RefCell::new(None),
             signals: RefCell::new(None),
+            last_activate: Cell::new(None),
         });
 
         // Left click: the app's main action. Right click: its menu.
@@ -319,6 +361,10 @@ impl Tray {
 
     /// Left click. Apps without a main action show their menu instead.
     fn activate(self: &Rc<Self>, item: &Rc<Item>) {
+        let now = Instant::now();
+        if is_repeat_click(item.last_activate.replace(Some(now)), now) {
+            return;
+        }
         let Some(bus) = self.bus.borrow().clone() else { return };
         let call = bus.call_future(
             Some(&item.bus),
@@ -341,8 +387,20 @@ impl Tray {
 
     /// Fetch the item's menu description and show it.
     fn open_menu(self: &Rc<Self>, item: &Rc<Item>) {
+        let open = self.menu_window.borrow().as_ref().is_some_and(|window| window.is_visible());
+        match menu_request(open, self.menu_loading.get()) {
+            MenuRequest::Ignore => return,
+            MenuRequest::Close => {
+                if let Some(window) = self.menu_window.take() {
+                    window.close();
+                }
+                return;
+            }
+            MenuRequest::Fetch => {}
+        }
         let Some(bus) = self.bus.borrow().clone() else { return };
         let Some(menu_path) = item.menu.borrow().clone() else { return };
+        self.menu_loading.set(true);
         // Whole tree (parent 0, unlimited depth), all properties.
         let call = bus.call_future(
             Some(&item.bus),
@@ -355,12 +413,29 @@ impl Tray {
             CALL_TIMEOUT,
         );
         let item = Rc::clone(item);
+        let tray = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let Ok(reply) = call.await else { return };
+            let reply = call.await;
+            tray.menu_loading.set(false);
+            let Ok(reply) = reply else { return };
             // (revision, root node)
             let entries = menu_entries(&reply.child_value(1));
-            if !entries.is_empty() {
-                show_menu(&item, bus, menu_path, entries);
+            if entries.is_empty() {
+                return;
+            }
+            if let Some(window) = show_menu(&item, bus, menu_path, entries) {
+                window.connect_close_request({
+                    let tray = Rc::downgrade(&tray);
+                    move |_| {
+                        if let Some(tray) = tray.upgrade() {
+                            tray.menu_window.replace(None);
+                        }
+                        glib::Propagation::Proceed
+                    }
+                });
+                if let Some(previous) = tray.menu_window.replace(Some(window)) {
+                    previous.close();
+                }
             }
         });
     }
@@ -463,15 +538,8 @@ fn pixmap_texture(pixmaps: &glib::Variant) -> Option<gdk::MemoryTexture> {
 /// transparent surface covers the rest of the screen, so a click anywhere
 /// else closes the menu. (Same approach as Find; it needs no popup support
 /// from the compositor.)
-fn show_menu(item: &Rc<Item>, bus: gio::DBusConnection, menu_path: String, entries: Vec<MenuEntry>) {
-    let Some(app) = item
-        .button
-        .root()
-        .and_downcast::<gtk::Window>()
-        .and_then(|window| window.application())
-    else {
-        return;
-    };
+fn show_menu(item: &Rc<Item>, bus: gio::DBusConnection, menu_path: String, entries: Vec<MenuEntry>) -> Option<gtk::Window> {
+    let app = item.button.root().and_downcast::<gtk::Window>().and_then(|window| window.application())?;
 
     let window = gtk::Window::builder()
         .application(&app)
@@ -568,11 +636,28 @@ fn show_menu(item: &Rc<Item>, bus: gio::DBusConnection, menu_path: String, entri
     overlay.add_overlay(&panel);
     window.set_child(Some(&overlay));
     window.present();
+    Some(window)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_double_click_activates_once() {
+        let start = Instant::now();
+        assert!(!is_repeat_click(None, start), "the first click counts");
+        assert!(is_repeat_click(Some(start), start + Duration::from_millis(200)), "second click of a double-click");
+        assert!(!is_repeat_click(Some(start), start + Duration::from_millis(800)), "a later, deliberate click");
+    }
+
+    #[test]
+    fn only_one_tray_menu_at_a_time() {
+        assert_eq!(menu_request(false, false), MenuRequest::Fetch);
+        assert_eq!(menu_request(false, true), MenuRequest::Ignore, "a fetch is already on its way");
+        assert_eq!(menu_request(true, false), MenuRequest::Close, "clicking again closes the open menu");
+        assert_eq!(menu_request(true, true), MenuRequest::Close);
+    }
 
     #[test]
     fn mnemonics_are_removed() {
