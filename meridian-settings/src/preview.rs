@@ -1,4 +1,4 @@
-//! Small drawn previews for the choice cards: the Terra landscape in a
+//! Small drawn previews for the choice cards: the Meridian landscape in a
 //! mood's colors, optionally with a dock, a handle or a Find pill on it.
 
 use std::f64::consts::PI;

@@ -56,7 +56,7 @@ be checked in the GNOME host session say so.
 | Item | Status | Evidence |
 |---|---|---|
 | systemd user session integration | **MISSING** | No unit files are shipped (`pacman -Ql meridian-git` lists none). `graphical-session.target` is not started. The compositor does run `systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP` and `dbus-update-activation-environment --systemd` (real session only), but `XDG_SESSION_TYPE` and others are not imported, and nothing waits for the import before starting shell programs. UNVERIFIED on a real session. |
-| Session `.desktop` | **PRESENT**, login path **UNVERIFIED** | `/usr/share/wayland-sessions/meridian.desktop` is installed; GDM is the active display manager. Nobody has logged in through it: the journal has no `meridian` entries from any boot. Verify: pick "Terra (Meridian)" in GDM, then `journalctl --user -b \| grep meridian`. |
+| Session `.desktop` | **PRESENT**, login path **UNVERIFIED** | `/usr/share/wayland-sessions/meridian.desktop` is installed; GDM is the active display manager. Nobody has logged in through it: the journal has no `meridian` entries from any boot. Verify: pick "Meridian" in GDM, then `journalctl --user -b \| grep meridian`. |
 | Notification daemon | **PRESENT**, partial | `meridian-notify` owns `org.freedesktop.Notifications` when no other daemon does (seen on a private bus: two toasts shown, `GetServerInformation` answered). Missing: actions (`ActionInvoked`), urgency, capabilities beyond `body`. |
 | xdg-desktop-portal + backends | **BROKEN** in a Meridian session | `xdg-desktop-portal`, `-gtk` and `-gnome` are installed, but there is no `meridian-portals.conf`, and `gtk.portal` / `gnome.portal` say `UseIn=gnome`. With `XDG_CURRENT_DESKTOP=Meridian` no backend is selected. No screenshot or screencast portal backend exists for this compositor at all (it implements no screencopy protocol). |
 | PipeWire / WirePlumber | **PRESENT** (system), start in session **UNVERIFIED** | `pipewire`, `wireplumber`, `pipewire-pulse` user services are active in the host session; they are socket-activated and not tied to a desktop. The bar reads volume through `wpctl`. |
@@ -204,7 +204,7 @@ Status: written, partly verified (see the table). The real login path is
   mode, not a full session)", the bar shows a "Nested dev mode" chip, and the
   log prints a warning saying what is missing. Started by hand on a TTY
   without the script, the compositor warns that nothing will be restarted.
-- **`terra-doctor`** (`/usr/bin`): prints PASS / FAIL / SKIP with a fix hint
+- **`meridian-doctor`** (`/usr/bin`): prints PASS / FAIL / SKIP with a fix hint
   for session units, environment, notifications, portals, audio, polkit,
   keyring, tray, clipboard, XWayland and Qt. Exit status is the number of FAILs.
 
@@ -220,9 +220,9 @@ wallpaper is drawn by the compositor and settings are a config file.
 | A shell program is restarted after a crash | PASS: the bar ran as a transient unit with the same settings (`Restart=on-failure`, `RestartSec=1`) against a nested compositor; after `kill -9` it was active again within 3 s with a new PID, `NRestarts=1`, and the compositor kept answering IPC |
 | The test left nothing in the host's systemd environment | PASS: no `MERIDIAN_SOCKET` or `wayland-1` in `systemctl --user show-environment` afterwards |
 | Nested mode is labelled | PASS: IPC state reports `"nested":true`, the bar shows the chip (screenshot), the log prints the warning |
-| `terra-doctor` runs | PASS: run in the GNOME host session, 10 expected FAILs, exit status 10 |
-| Login through GDM | **UNVERIFIED**. Choose "Terra (Meridian)" in GDM, then run `terra-doctor` in a terminal and `cat ~/.local/state/meridian/session.log` |
-| Start from a TTY | **UNVERIFIED**. Ctrl+Alt+F3, log in, run `meridian-session`, then `terra-doctor` |
+| `meridian-doctor` runs | PASS: run in the GNOME host session, 10 expected FAILs, exit status 10 |
+| Login through GDM | **UNVERIFIED**. Choose "Meridian" in GDM, then run `meridian-doctor` in a terminal and `cat ~/.local/state/meridian/session.log` |
+| Start from a TTY | **UNVERIFIED**. Ctrl+Alt+F3, log in, run `meridian-session`, then `meridian-doctor` |
 | Environment reaches systemd and D-Bus | **UNVERIFIED**. In the session: `systemctl --user show-environment \| grep -E "WAYLAND_DISPLAY\|MERIDIAN_SOCKET"` |
 | Shell crash in the real session | **UNVERIFIED**. In the session: `pkill -9 meridian-bar; sleep 2; systemctl --user is-active meridian-bar.service` |
 | Logout stops everything | **UNVERIFIED**. Quit with Super+Shift+E, then on a TTY: `systemctl --user is-active meridian-session.target` should say `inactive` |
@@ -324,9 +324,9 @@ session yet.
 | Notifications | Partial: body only | **WORKS**: capabilities `body`, `actions`, `icon-static`; expiry, replace-by-id, critical urgency, close-by-call | Private bus, `gdbus call` and `gdbus monitor`: `NotificationClosed(1, 1)` after expiry, `(2, 3)` after `CloseNotification`; screenshot shows the critical card with its buttons 4 s after a 2 s timeout |
 | Tray | **MISSING** | **WORKS** for showing items | Private bus, scripted StatusNotifierItem: registered item listed by the watcher, icon in the bar (screenshot), removed when the app quit; 20 appear/vanish cycles left the bar running, no items, PSS 83,320 -> 83,352 kB |
 | polkit agent | **MISSING** | Unit added, **UNVERIFIED** | `meridian-polkit-agent.service` starts the first installed agent. Verify in a session: `pkexec true` should ask for the password |
-| PipeWire / WirePlumber | Present on the system | Wanted by the session target, **UNVERIFIED** | Verify in a session: `terra-doctor` (Audio section) |
-| Keyring | **MISSING** in a session | Secret portal routed to gnome-keyring, **UNVERIFIED** | gnome-keyring is D-Bus activated and unlocked by the login manager's PAM setup. Verify: `terra-doctor` (Authentication section) |
-| `terra-doctor` | n/a | **WORKS** | Run in the host session; exit status equals the number of FAILs |
+| PipeWire / WirePlumber | Present on the system | Wanted by the session target, **UNVERIFIED** | Verify in a session: `meridian-doctor` (Audio section) |
+| Keyring | **MISSING** in a session | Secret portal routed to gnome-keyring, **UNVERIFIED** | gnome-keyring is D-Bus activated and unlocked by the login manager's PAM setup. Verify: `meridian-doctor` (Authentication section) |
+| `meridian-doctor` | n/a | **WORKS** | Run in the host session; exit status equals the number of FAILs |
 
 ### What changed
 
@@ -361,7 +361,7 @@ session yet.
 - **`ActionInvoked` and tray clicks/menus:** need a pointer click. The menu
   parser is unit-tested; the menu window has never been seen.
 - **XWayland scale:** only checked at scale 1 nested. HiDPI is unverified.
-- **Everything as real session units:** verify with `terra-doctor`.
+- **Everything as real session units:** verify with `meridian-doctor`.
 
 ## Step 4: crash resilience
 
@@ -489,10 +489,10 @@ reproduce (20/20 without a fix), so no change was made for it.
 
 All **UNVERIFIED**, real session only:
 
-- Lock before sleep: log in to Terra, run `systemctl suspend`, wake. Expect
+- Lock before sleep: log in to Meridian, run `systemctl suspend`, wake. Expect
   the lock screen at once and in `~/.local/state/meridian/session.log`:
   `the system is going to sleep`, `session locked`, `the system woke up`.
-  `systemd-inhibit --list` must show a `Terra ... sleep ... delay` line
+  `systemd-inhibit --list` must show a `Meridian ... sleep ... delay` line
   before suspending.
 - Screens off: set `screen-off-after = 10` in `~/.config/meridian/config.toml`,
   wait 10 s; the monitors must go into standby and wake on a key press.
@@ -585,7 +585,7 @@ wrong for a reason in the test, not the code: the nested window shared the
 real desktop's D-Bus session, so `xdg-open` handed the link to the Firefox
 already running on the real desktop. Two new tools fix that:
 
-- `scripts/nested-session.sh`: nested Terra with its own D-Bus session and
+- `scripts/nested-session.sh`: nested Meridian with its own D-Bus session and
   config folder; apps started inside open inside.
 - `scripts/nested-session.sh test NAME`: one interactive test from
   `meridian-testclient`, which opens coloured windows, prints what to click
@@ -599,7 +599,7 @@ already running on the real desktop. Two new tools fix that:
 | Pointer lock | `scripts/nested-session.sh test pointer-lock` | user: FAIL (pointer moved 221 and 412 times while locked); fixed in PR #19, re-test pending |
 | Input method | `scripts/nested-session.sh ime` (fcitx5 now installed) | needs a person; start-up checked: fcitx5 binds input-method-v2, no errors |
 | Cursor shapes | real session only | cannot be tested nested |
-| Flatpak security context | `flatpak run` any app inside a real Terra session | not tried |
+| Flatpak security context | `flatpak run` any app inside a real Meridian session | not tried |
 
 **Synthetic input for tests.** Development builds of the compositor accept
 a `debug-pointer` IPC request (move to a point in a named window, press or
@@ -643,7 +643,7 @@ Bugs found while driving it with synthetic input, all fixed:
 
 Verification (nested, debug compositor, synthetic input, Text Editor plus
 the bar): hover shows the highlight and tooltip; the menu opens fully on
-screen, solid Terra panel; New Window opens a second window that gets focus;
+screen, solid Meridian panel; New Window opens a second window that gets focus;
 Minimize gives focus to the other window within 1 ms of the menu closing;
 the reopened menu says Restore after Maximize; Move to Space 2 moves the
 window and nothing on space 1 is reported focused; the tray name is owned

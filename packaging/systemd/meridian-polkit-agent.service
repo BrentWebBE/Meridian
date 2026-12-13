@@ -1,5 +1,5 @@
 [Unit]
-Description=Terra polkit authentication agent
+Description=Meridian polkit authentication agent
 Documentation=https://github.com/BrentWebBE/Meridian
 PartOf=graphical-session.target
 After=graphical-session.target

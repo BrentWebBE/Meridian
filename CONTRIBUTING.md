@@ -1,12 +1,12 @@
-# Contributing to Terra
+# Contributing to Meridian
 
-Thanks for helping. Terra is young: the most useful contributions are bug
+Thanks for helping. Meridian is young: the most useful contributions are bug
 reports with steps to reproduce, measurements from real hardware, and small,
 focused fixes.
 
 ## Getting started
 
-1. Read [README.md](README.md) for what Terra does and how to run it.
+1. Read [README.md](README.md) for what Meridian does and how to run it.
 2. Read [AGENTS.md](AGENTS.md): build and test commands, the code map, and
    the rules every change follows. It is written for AI agents, but it is
    the shortest accurate guide for people too.
@@ -27,7 +27,7 @@ focused fixes.
 ## Using AI
 
 You are welcome to use AI tools (Claude Code, Codex, Copilot, Cursor, or any
-other) to write code, tests or docs for Terra. The repository is set up for
+other) to write code, tests or docs for Meridian. The repository is set up for
 it:
 
 - **[AGENTS.md](AGENTS.md)** holds the instructions agents read: commands,
@@ -47,18 +47,18 @@ What we ask:
   enough, for example "Written with Claude Code; reviewed and tested by me").
   A `Co-Authored-By` line in the commit is fine too.
 - **No copied code.** Agents sometimes reproduce code from other projects.
-  Terra is MIT and must not contain code from GPL projects such as COSMIC or
+  Meridian is MIT and must not contain code from GPL projects such as COSMIC or
   niri; see [REFERENCE.md](REFERENCE.md).
 - **Keep it small.** Large AI-generated rewrites are hard to review and will
   be asked to split up.
 - Do not paste secrets, private logs or other people's data into an AI tool
-  when working on Terra issues.
+  when working on Meridian issues.
 
 ## Reporting bugs
 
-Include your hardware (GPU, monitors), how you started Terra (login manager,
+Include your hardware (GPU, monitors), how you started Meridian (login manager,
 TTY, or nested), and the logs: `~/.local/state/meridian/session.log` and any
-`panic-*.log` next to it. `terra-doctor` prints a PASS/FAIL check of the
+`panic-*.log` next to it. `meridian-doctor` prints a PASS/FAIL check of the
 session's services that is useful to attach.
 
 ## License

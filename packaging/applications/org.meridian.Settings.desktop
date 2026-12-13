@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Settings
-Comment=Change how Terra looks and how you launch apps
+Comment=Change how Meridian looks and how you launch apps
 Exec=meridian-settings
 Icon=preferences-system
 Type=Application

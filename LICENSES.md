@@ -1,9 +1,9 @@
 # Licenses
 
-Facts about licenses that matter for Terra. This is not legal advice; if
+Facts about licenses that matter for Meridian. This is not legal advice; if
 distribution terms matter for a release, check with someone qualified.
 
-## Terra's own code
+## Meridian's own code
 
 | Component | License | Notes |
 |---|---|---|
@@ -18,7 +18,7 @@ files would keep those files MPL-2.0).
 
 ## Reference projects (read, not used)
 
-Terra does not link, bundle or modify these. They are listed because we read
+Meridian does not link, bundle or modify these. They are listed because we read
 their source (see [REFERENCE.md](REFERENCE.md)).
 
 | Project | License |
@@ -40,7 +40,7 @@ What this means, as facts:
 3. MPL-2.0 is file-level copyleft: copied MPL files would have to stay
    MPL-2.0. Same rule applies.
 
-## Programs Terra starts but does not ship
+## Programs Meridian starts but does not ship
 
 Installed from Arch packages and run as separate processes:
 

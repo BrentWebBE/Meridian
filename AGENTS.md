@@ -6,9 +6,10 @@ to you; see [CONTRIBUTING.md](CONTRIBUTING.md) for the policy on using AI.
 
 ## What this is
 
-**Terra** is a Wayland desktop for Arch Linux, written in Rust. **Meridian**
-is its compositor, built on [Smithay](https://github.com/Smithay/smithay). The
-rest of the desktop is a set of small programs that talk to the compositor.
+**Meridian** is a Wayland desktop for Arch Linux, written in Rust. Its
+compositor, `meridian-comp`, is built on
+[Smithay](https://github.com/Smithay/smithay). The rest of the desktop is a
+set of small programs that talk to the compositor.
 
 | Crate | What it is |
 |---|---|
@@ -91,7 +92,7 @@ times, CPU and memory once per second.
   `~/.cargo/git/checkouts/smithay-*/` at that revision, not docs.rs.
 - `SeatHandler::focus_changed` runs with the keyboard's lock held: do not
   call keyboard methods from it.
-- Shell programs must set every colour from the Terra theme tokens
+- Shell programs must set every colour from the Meridian theme tokens
   (`meridian-common/src/theme.rs`), never from the system GTK theme. Text
   contrast stays at 4.5:1 or better in all three moods (there is a test).
 
@@ -130,7 +131,7 @@ times, CPU and memory once per second.
 
 ## Where to start
 
-- [README.md](README.md): what Terra does, keys, configuration.
+- [README.md](README.md): what Meridian does, keys, configuration.
 - [STABILIZATION.md](STABILIZATION.md): measurements, findings and what is
   still broken, ranked.
 - Open issues labelled `P0`/`P1` are the most important work.

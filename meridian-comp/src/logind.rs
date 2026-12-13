@@ -129,7 +129,7 @@ async fn run(events: Sender<LogindEvent>, commands: async_channel::Receiver<Logi
 
 async fn take_inhibitor(manager: &zbus::Proxy<'_>, events: &Sender<LogindEvent>) {
     let reply: zbus::Result<zbus::OwnedFd> = manager
-        .call("Inhibit", &("sleep", "Terra", "Lock the screen before sleeping", "delay"))
+        .call("Inhibit", &("sleep", "Meridian", "Lock the screen before sleeping", "delay"))
         .await;
     match reply {
         Ok(fd) => {

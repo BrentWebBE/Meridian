@@ -1,5 +1,5 @@
 [Unit]
-Description=Terra XWayland (X11 apps, through xwayland-satellite)
+Description=Meridian XWayland (X11 apps, through xwayland-satellite)
 Documentation=https://github.com/BrentWebBE/Meridian
 PartOf=graphical-session.target
 After=graphical-session.target

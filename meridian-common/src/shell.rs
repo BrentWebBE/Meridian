@@ -123,7 +123,7 @@ pub fn reduced_motion() -> bool {
     gtk::Settings::default().is_some_and(|settings| !settings.is_gtk_enable_animations())
 }
 
-/// Paint the Terra landscape (sky, sun, three hills) in a theme's colors,
+/// Paint the Meridian landscape (sky, sun, three hills) in a theme's colors,
 /// filling a `width` x `height` area. The same composition as the
 /// compositor's wallpaper shader; used for previews and the lock screen.
 pub fn paint_landscape(cr: &gtk::cairo::Context, width: f64, height: f64, theme: &crate::theme::Theme) {

@@ -1,5 +1,5 @@
 //! The window menu: the focused app's name in the bar, and on click a menu of
-//! things Terra can do to that window for any app.
+//! things Meridian can do to that window for any app.
 //!
 //! This replaces a fake "File Edit View Window" strip. Showing an app's own
 //! menus there is not possible for GTK 4 apps (they no longer publish them),

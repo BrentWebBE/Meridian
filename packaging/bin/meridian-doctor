@@ -1,5 +1,5 @@
 #!/bin/sh
-# terra-doctor: checks what a Terra (Meridian) session needs and prints
+# meridian-doctor: checks what a Meridian session needs and prints
 # PASS / FAIL / SKIP with a hint for each. Run it inside the session.
 # Exit status is the number of FAILs.
 
@@ -21,14 +21,14 @@ installed() { pacman -Q "$1" >/dev/null 2>&1; }
 
 section "Session"
 if pgrep -x meridian-comp >/dev/null; then pass "compositor is running"
-else fail "compositor is not running" "log in through 'Terra (Meridian)' or run meridian-session on a text console"; fi
+else fail "compositor is not running" "log in through 'Meridian' or run meridian-session on a text console"; fi
 
 in_session=no
 if [ "${XDG_CURRENT_DESKTOP:-}" = "Meridian" ]; then
     in_session=yes
-    pass "this shell is inside a Terra session (XDG_CURRENT_DESKTOP=Meridian)"
+    pass "this shell is inside a Meridian session (XDG_CURRENT_DESKTOP=Meridian)"
 else
-    skip "this shell is not inside a Terra session (XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-unset})" \
+    skip "this shell is not inside a Meridian session (XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-unset})" \
         "session checks below describe whatever session you are in now"
 fi
 if pgrep -af 'meridian-comp' | grep -q -- '--winit'; then
@@ -56,7 +56,7 @@ case "$owner" in
     meridian-notify) pass "meridian-notify owns org.freedesktop.Notifications" ;;
     "") fail "nobody owns org.freedesktop.Notifications" "systemctl --user start meridian-notify.service" ;;
     *) if [ "$in_session" = yes ]; then fail "'$owner' owns org.freedesktop.Notifications, not meridian-notify" "stop the other notification daemon"
-       else skip "'$owner' owns org.freedesktop.Notifications" "expected outside a Terra session"; fi ;;
+       else skip "'$owner' owns org.freedesktop.Notifications" "expected outside a Meridian session"; fi ;;
 esac
 
 section "Portals"
@@ -66,7 +66,7 @@ if installed xdg-desktop-portal-gtk; then pass "xdg-desktop-portal-gtk (file cho
 else fail "xdg-desktop-portal-gtk is not installed" "sudo pacman -S xdg-desktop-portal-gtk"; fi
 if [ -f /usr/share/xdg-desktop-portal/meridian-portals.conf ] || [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/meridian-portals.conf" ]; then
     pass "a portals.conf for Meridian exists"
-else fail "no meridian-portals.conf: no portal backend is selected in a Terra session" "reinstall the meridian-git package"; fi
+else fail "no meridian-portals.conf: no portal backend is selected in a Meridian session" "reinstall the meridian-git package"; fi
 fail "no screenshot or screencast portal: apps cannot capture the screen (the Print key still works)" \
     "no backend for this compositor exists yet (see STABILIZATION.md, step 3)"
 if [ -n "$(bus_owner org.freedesktop.portal.Desktop)" ]; then pass "xdg-desktop-portal is on the bus"

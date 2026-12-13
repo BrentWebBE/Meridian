@@ -1,5 +1,5 @@
 [Unit]
-Description=Terra Find (launcher)
+Description=Meridian Find (launcher)
 Documentation=https://github.com/BrentWebBE/Meridian
 # Stopped and restarted together with the session.
 PartOf=graphical-session.target

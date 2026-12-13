@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=Terra (Meridian)
-Comment=The Terra desktop on the Meridian Wayland compositor
+Name=Meridian
+Comment=The Meridian desktop for Wayland
 Exec=meridian-session
 TryExec=meridian-session
 Type=Application

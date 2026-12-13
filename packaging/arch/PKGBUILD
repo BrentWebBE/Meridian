@@ -10,7 +10,7 @@
 pkgname=meridian-git
 pkgver=0.18.0
 pkgrel=1
-pkgdesc="The Terra desktop: a Wayland compositor, bar, dock, launcher, settings and lock screen in Rust"
+pkgdesc="The Meridian desktop: a Wayland compositor, bar, dock, launcher, settings and lock screen in Rust"
 arch=('x86_64' 'aarch64')
 url="https://github.com/BrentWebBE/Meridian"
 license=('MIT')
@@ -71,7 +71,7 @@ package() {
   # The session: a script for login managers, and systemd user units that
   # run each shell program and restart it if it crashes.
   install -Dm755 packaging/session/meridian-session "$pkgdir/usr/bin/meridian-session"
-  install -Dm755 packaging/bin/terra-doctor "$pkgdir/usr/bin/terra-doctor"
+  install -Dm755 packaging/bin/meridian-doctor "$pkgdir/usr/bin/meridian-doctor"
   install -Dm755 packaging/bin/meridian-polkit-agent "$pkgdir/usr/bin/meridian-polkit-agent"
   # Selects portal backends for XDG_CURRENT_DESKTOP=Meridian.
   install -Dm644 packaging/portals/meridian-portals.conf \

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts a Terra (Meridian) session. Used by login managers through
+# Starts a Meridian session. Used by login managers through
 # /usr/share/wayland-sessions/meridian.desktop, and works from a text
 # console too:  meridian-session
 #

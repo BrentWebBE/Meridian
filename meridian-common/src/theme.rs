@@ -1,7 +1,7 @@
 //! Theme tokens: the named colors and sizes that all Meridian programs
 //! agree on.
 //!
-//! Terra has three moods (Morning, Dusk, Night). Their colors live in a TOML
+//! Meridian has three moods (Morning, Dusk, Night). Their colors live in a TOML
 //! file. The compositor reads tokens as Rust values; the GTK programs get
 //! them as CSS variables through [`Theme::css_variables`].
 
@@ -13,7 +13,7 @@ use serde::Deserialize;
 pub const DEFAULT_THEMES: &str = include_str!("../resources/themes.toml");
 
 /// The name shown to people: on the logo button and in Settings.
-pub const BRAND: &str = "Terra";
+pub const BRAND: &str = "Meridian";
 
 // Sizes in logical pixels.
 pub const BAR_HEIGHT: i32 = 34;
@@ -243,7 +243,7 @@ impl Themes {
         }
     }
 
-    /// The moods that ship with Terra.
+    /// The moods that ship with Meridian.
     pub fn builtin() -> Self {
         // A test below guarantees the embedded file parses.
         Self::parse("").expect("built-in themes are valid")

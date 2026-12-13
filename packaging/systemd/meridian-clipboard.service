@@ -1,5 +1,5 @@
 [Unit]
-Description=Terra clipboard manager (keeps copied data after its app closes)
+Description=Meridian clipboard manager (keeps copied data after its app closes)
 Documentation=https://github.com/BrentWebBE/Meridian
 PartOf=graphical-session.target
 After=graphical-session.target

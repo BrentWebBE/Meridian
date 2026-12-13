@@ -1,11 +1,11 @@
 # Reference projects
 
-Terra is built from our own code. Mature open-source desktops are used as
+Meridian is built from our own code. Mature open-source desktops are used as
 **reference**: before writing or fixing a component we read how they solved
 the same problem, and record the lesson here. We do not depend on them and do
 not copy their code.
 
-Decision history: on 2026-11-29 a plan to rebase Terra on COSMIC was mapped
+Decision history: on 2026-11-29 a plan to rebase Meridian on COSMIC was mapped
 (this file was `UPSTREAM.md`, PR #15). The same day the owner decided against
 depending on upstream: "build everything yourself, the github is just
 reference or inspiration". The component map below is kept because it says

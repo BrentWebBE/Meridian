@@ -38,7 +38,7 @@ use crate::{backend::Backend, state::Meridian};
 const HELP: &str = "\
 Usage: meridian-comp [--winit | --tty] [COMMAND [ARGS...]]
 
-Runs the Meridian compositor with the Terra desktop. Inside another desktop
+Runs the Meridian compositor and desktop. Inside another desktop
 it opens as a window (nested); from a text console or login manager it takes
 over the screen.
 

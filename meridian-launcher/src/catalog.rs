@@ -1,5 +1,5 @@
 //! Things Find offers besides apps and files: actions (do something now)
-//! and settings (change how Terra behaves).
+//! and settings (change how Meridian behaves).
 
 use std::rc::Rc;
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Terra notification daemon
+Description=Meridian notification daemon
 Documentation=https://github.com/BrentWebBE/Meridian
 # Stopped and restarted together with the session.
 PartOf=graphical-session.target

@@ -1,5 +1,5 @@
 [Unit]
-Description=Terra top bar
+Description=Meridian top bar
 Documentation=https://github.com/BrentWebBE/Meridian
 # Stopped and restarted together with the session.
 PartOf=graphical-session.target

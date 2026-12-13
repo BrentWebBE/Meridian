@@ -1,11 +1,12 @@
 # Meridian
 
-**Terra** is a Wayland desktop for Arch Linux, written in Rust. **Meridian** is
-its compositor, built on [Smithay](https://github.com/Smithay/smithay). Around
-it are small separate programs for the bar, dock, launcher, notifications,
-desktop icons, settings and lock screen.
+**Meridian** is a Wayland desktop for Arch Linux, written in Rust. Its
+compositor, `meridian-comp`, is built on
+[Smithay](https://github.com/Smithay/smithay). Around it are small separate
+programs for the bar, dock, launcher, notifications, desktop icons, settings
+and lock screen.
 
-![Terra running nested](docs/design/terra-4-settings.png)
+![Meridian running nested](docs/design/meridian-4-settings.png)
 
 What it has:
 
@@ -153,7 +154,7 @@ pinned dock apps and keybindings.
 
 ### Moods
 
-Terra has three moods: Morning, Dusk and Night. By default the mood follows
+Meridian has three moods: Morning, Dusk and Night. By default the mood follows
 the clock (morning from 6:00, dusk from 17:00, night from 21:00). To pin one:
 
 ```toml

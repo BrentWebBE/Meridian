@@ -7,7 +7,7 @@ use nucleo::{
 };
 
 /// Fuzzy name matches scoring less than this share of the best one are
-/// dropped: they are usually coincidences ("terra" in "Text Editor").
+/// dropped: they are usually coincidences ("dit" in "Text Editor").
 const WEAK_MATCH: f64 = 0.5;
 
 pub struct Ranker {

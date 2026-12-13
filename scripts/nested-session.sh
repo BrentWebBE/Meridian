@@ -1,5 +1,5 @@
 #!/bin/sh
-# A nested Terra compositor that is cut off from your real desktop:
+# A nested Meridian compositor that is cut off from your real desktop:
 #   - its own D-Bus session, so apps started inside it open INSIDE it
 #     (without this, single-instance apps such as Firefox or Text Editor
 #     hand the request to the copy already running on your real desktop);

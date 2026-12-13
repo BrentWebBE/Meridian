@@ -65,7 +65,7 @@ menubutton.window-menu-button > button:disabled .arrow {
   opacity: 0;
 }
 
-/* The window menu itself: a Terra panel, not a default GTK menu. */
+/* The window menu itself: a Meridian panel, not a default GTK menu. */
 popover.window-menu > contents {
   margin-top: 6px;
   padding: 6px;

@@ -1,6 +1,6 @@
 //! Tests that need one simple action from a person (a click, a key press).
 //! Each opens coloured windows, prints what to do, and prints PASS or FAIL.
-//! Run them inside `scripts/nested-session.sh` or a real Terra session.
+//! Run them inside `scripts/nested-session.sh` or a real Meridian session.
 
 use std::time::{Duration, Instant};
 
