@@ -791,6 +791,32 @@ regression is: idle above 0.1 redraws/s or 0.1% CPU, drag p95 more than 10%
 worse, or compositor heap+anon more than 5 MB higher after 10 minutes
 (`baseline-nested.sh`).
 
+## Audit fixes (P2, 2026-12-13)
+
+### Tray watcher registrations (#27)
+
+The bar's `StatusNotifierWatcher` passed whatever string an app registered
+to GIO. GIO refuses an invalid bus name and returns watch id 0, which
+gio-rs 0.22 wraps with `NonZeroU32::new_unchecked`: the bar **aborted**
+("unsafe precondition(s) violated"). Any program on the session bus could
+kill the bar with one call. Now:
+
+- the name must pass `gio::dbus_is_name` and the path
+  `Variant::is_object_path`, or the call returns `InvalidArgs`;
+- at most 64 items; more registrations get an error;
+- an item's `IconThemePath` is searched through a private icon theme for
+  that item only. It was added to the display-wide theme on every refresh,
+  so an app could replace the bar's own icons.
+
+`scripts/tray-abuse-test.sh` (nested, debug, private bus), same session:
+
+| Check | Before (main) | After |
+|---|---|---|
+| `RegisterStatusNotifierItem("not a name")` | bar aborts | `InvalidArgs`, bar keeps running |
+| 1000 registrations from one client | (bar already dead) | 64 items, 937 refused |
+| Icon only in the item's `IconThemePath` | | shown (red test square in the screenshot) |
+| Bar RSS after the flood (debug build) | | 282 to 308 MB; the idle bar with no items reads 307 MB, so the capped items add nothing measurable |
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

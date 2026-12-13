@@ -31,6 +31,9 @@ const MENU_INTERFACE: &str = "com.canonical.dbusmenu";
 /// How long to wait for another program's answer, in milliseconds.
 const CALL_TIMEOUT: i32 = 2000;
 const ICON_SIZE: i32 = 16;
+/// At most this many tray icons. Any program on the session bus may
+/// register items, so without a limit one could fill the bar (issue #27).
+const MAX_ITEMS: usize = 64;
 
 /// What we tell D-Bus the watcher looks like.
 const WATCHER_XML: &str = r#"
@@ -61,6 +64,58 @@ struct Item {
     signals: RefCell<Option<gio::SignalSubscriptionId>>,
     /// When the icon was last activated, to treat a double-click as one.
     last_activate: Cell<Option<Instant>>,
+    /// The item's own icon folder (`IconThemePath`) and a private icon
+    /// theme that looks only there. Private, so one app's icons can never
+    /// replace the icons of the bar or of other apps (issue #27).
+    own_icons: RefCell<Option<(String, gtk::IconTheme)>>,
+}
+
+impl Item {
+    /// Find `icon_name` in the folder the app named, if it named one.
+    fn own_icon(&self, folder: &str, icon_name: &str) -> Option<gtk::IconPaintable> {
+        if !std::path::Path::new(folder).is_absolute() {
+            return None;
+        }
+        let mut own = self.own_icons.borrow_mut();
+        if own.as_ref().is_none_or(|(cached, _)| cached != folder) {
+            let theme = gtk::IconTheme::new();
+            theme.set_search_path(&[std::path::Path::new(folder)]);
+            *own = Some((folder.to_string(), theme));
+        }
+        let (_, theme) = own.as_ref()?;
+        theme.has_icon(icon_name).then(|| {
+            theme.lookup_icon(
+                icon_name,
+                &[],
+                ICON_SIZE,
+                self.image.scale_factor(),
+                gtk::TextDirection::None,
+                gtk::IconLookupFlags::empty(),
+            )
+        })
+    }
+}
+
+/// Turn the argument of `RegisterStatusNotifierItem` into the bus name and
+/// object path of the item, or say why it is refused.
+///
+/// Apps pass either their bus name, or just the object path of the item
+/// (then the caller, `sender`, is the app). Anything that is not a valid
+/// D-Bus name or path is refused: GLib rejects such strings anyway, and
+/// passing them on would make its name watch and signal subscription fail.
+fn parse_registration(service: &str, sender: &str) -> Result<(String, String), &'static str> {
+    let (name, path) = if service.starts_with('/') {
+        (sender, service)
+    } else {
+        (service, "/StatusNotifierItem")
+    };
+    if !gio::dbus_is_name(name) {
+        return Err("not a valid D-Bus name");
+    }
+    if !glib::Variant::is_object_path(path) {
+        return Err("not a valid object path");
+    }
+    Ok((name.to_string(), path.to_string()))
 }
 
 /// Clicks on the same icon closer together than this count as one: a
@@ -144,15 +199,13 @@ impl Tray {
                 move |bus, sender, _path, _interface, method, parameters, invocation| {
                     if method == "RegisterStatusNotifierItem" {
                         let service = parameters.get::<(String,)>().map(|(s,)| s).unwrap_or_default();
-                        // Apps pass either their bus name or just the object
-                        // path of the item (then the caller is the app).
-                        let (name, path) = if service.starts_with('/') {
-                            (sender.unwrap_or_default().to_string(), service)
-                        } else {
-                            (service, "/StatusNotifierItem".to_string())
+                        let refused = match parse_registration(&service, sender.unwrap_or_default()) {
+                            Err(why) => Some(why),
+                            Ok((name, path)) => tray.add_item(&bus, name, path).err(),
                         };
-                        if !name.is_empty() {
-                            tray.add_item(&bus, name, path);
+                        if let Some(why) = refused {
+                            invocation.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs", why);
+                            return;
                         }
                     }
                     // `RegisterStatusNotifierHost` needs no action: we are the host.
@@ -204,10 +257,13 @@ impl Tray {
         );
     }
 
-    fn add_item(self: &Rc<Self>, bus: &gio::DBusConnection, name: String, path: String) {
+    fn add_item(self: &Rc<Self>, bus: &gio::DBusConnection, name: String, path: String) -> Result<(), &'static str> {
         let id = format!("{name}{path}");
         if self.items.borrow().contains_key(&id) {
-            return;
+            return Ok(());
+        }
+        if self.items.borrow().len() >= MAX_ITEMS {
+            return Err("the tray is full");
         }
 
         let image = gtk::Image::from_icon_name("image-missing-symbolic");
@@ -226,6 +282,7 @@ impl Tray {
             name_watch: RefCell::new(None),
             signals: RefCell::new(None),
             last_activate: Cell::new(None),
+            own_icons: RefCell::new(None),
         });
 
         // Left click: the app's main action. Right click: its menu.
@@ -287,6 +344,7 @@ impl Tray {
             "StatusNotifierItemRegistered",
             Some(&(id,).to_variant()),
         );
+        Ok(())
     }
 
     fn remove_item(&self, id: &str) {
@@ -345,13 +403,17 @@ impl Tray {
             // The icon comes as a theme name, or as raw pixels.
             let icon_name = text("IconName");
             let pixmap = properties.lookup_value("IconPixmap", None).and_then(|value| pixmap_texture(&value));
-            if !icon_name.is_empty() {
-                let theme_path = text("IconThemePath");
-                if !theme_path.is_empty()
-                    && let Some(display) = gdk::Display::default()
-                {
-                    gtk::IconTheme::for_display(&display).add_search_path(theme_path);
-                }
+            // A name from the system theme wins; otherwise look in the
+            // app's own folder. That folder is never added to the shared
+            // theme, so it cannot change any other icon (issue #27).
+            let in_system_theme = gdk::Display::default()
+                .is_some_and(|display| gtk::IconTheme::for_display(&display).has_icon(&icon_name));
+            let own_icon = (!icon_name.is_empty() && !in_system_theme)
+                .then(|| item.own_icon(&text("IconThemePath"), &icon_name))
+                .flatten();
+            if let Some(icon) = own_icon {
+                item.image.set_paintable(Some(&icon));
+            } else if !icon_name.is_empty() && (in_system_theme || pixmap.is_none()) {
                 item.image.set_icon_name(Some(&icon_name));
             } else if let Some(texture) = pixmap {
                 item.image.set_paintable(Some(&texture));
@@ -657,6 +719,23 @@ mod tests {
         assert_eq!(menu_request(false, true), MenuRequest::Ignore, "a fetch is already on its way");
         assert_eq!(menu_request(true, false), MenuRequest::Close, "clicking again closes the open menu");
         assert_eq!(menu_request(true, true), MenuRequest::Close);
+    }
+
+    #[test]
+    fn registrations_are_validated() {
+        let sender = ":1.42";
+        assert_eq!(
+            parse_registration("org.kde.StatusNotifierItem-12-1", sender),
+            Ok(("org.kde.StatusNotifierItem-12-1".into(), "/StatusNotifierItem".into()))
+        );
+        assert_eq!(
+            parse_registration("/org/ayatana/NotificationItem/nm", sender),
+            Ok((":1.42".into(), "/org/ayatana/NotificationItem/nm".into()))
+        );
+        assert!(parse_registration("not a name", sender).is_err());
+        assert!(parse_registration("", sender).is_err());
+        assert!(parse_registration("/bad//path", sender).is_err());
+        assert!(parse_registration("/StatusNotifierItem", "").is_err(), "a path needs a sender");
     }
 
     #[test]
