@@ -123,7 +123,11 @@ longer, up to 30 s between tries), and a message says how to get in from a
 console (Ctrl+Alt+F3).
 
 Passwords are checked with PAM using `/etc/pam.d/meridian-lock`, which the
-package installs. Without that file `meridian-lock` refuses to lock, because
+package installs. The lock screen says why a password is refused: a wrong
+password, too many attempts (the account is locked for a while), or an
+expired password (change it on a console with `passwd`). Its Sleep, Restart
+and Shut down buttons ask systemd-logind, so the system's rules decide, as
+for the power button. Without that file `meridian-lock` refuses to lock, because
 no password could ever be accepted.
 
 ### Idle and sleep

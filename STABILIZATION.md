@@ -719,6 +719,35 @@ then plain US (`keymap_candidates` in `meridian-comp/src/state.rs`).
 Known limitation: the error is only in the session log; nothing on screen
 says the layout fell back yet.
 
+### Lock screen PAM handling (#24)
+
+- PAM's messages for the user are shown on the lock screen (never logged),
+  and the outcome is classified: wrong password, locked out by pam_faillock,
+  password expired (`NEW_AUTHTOK_REQD`), account expired.
+- One "checking" flag shared by every monitor's window: only one PAM check
+  at a time.
+- Power buttons (owner's decision: keep them) call logind's `Suspend`,
+  `Reboot`, `PowerOff` over D-Bus with `interactive=false`, so polkit rules
+  apply, instead of running `systemctl`.
+
+| Check | Result |
+|---|---|
+| Unit tests for the outcome classification and texts | 5 pass |
+| `scripts/lock-cycle-test.sh` | 20/20, PSS 64.5 -> 66.6 MB, fds 33 -> 33 |
+| `sudo scripts/pam-test.sh` on the test laptop (owner ran it, 2026-11-30) | PASS: right password Accepted; with a faillock lockout the right password gives LockedOut and PAM's "The account is locked due to 3 failed logins. (10 minutes left to unlock)" is shown; expired password gives PasswordExpired with PAM's "You are required to change your password immediately" |
+
+Finding from the hardware run: the lock screen runs as the user, so
+pam_faillock can only count its failures when `/run/faillock/<user>`
+already exists (the folder is root's). For a brand-new account the first
+run counted nothing; on the owner's account the file exists (owned by the
+user), so three typos at the lock screen do lock the account for 10 minutes,
+as the audit said. The lock screen now says so instead of "password not
+right".
+
+Not fixed: `PasswordEntry::text()` returns a GLib string copy of the
+password that we cannot wipe (our own copy is zeroized; GTK keeps the entry
+text in its secure buffer).
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.
