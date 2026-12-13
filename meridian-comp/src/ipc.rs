@@ -116,6 +116,12 @@ impl Meridian {
                 self.focus_window(top.as_ref());
             }
             Request::DebugPointer { title, x, y, button, pressed } => self.debug_pointer(&title, x, y, button, pressed),
+            #[cfg(any(debug_assertions, feature = "synthetic-input"))]
+            Request::DebugRecord { path, fps, seconds } => self.debug_record(path, fps, seconds),
+            #[cfg(not(any(debug_assertions, feature = "synthetic-input")))]
+            Request::DebugRecord { .. } => {
+                tracing::warn!("debug-record ignored: only development builds can record the screen")
+            }
             Request::Window { id, action } => {
                 let Some(window) = self.windows.iter().find(|w| window_id(w) == Some(id)).cloned() else { return };
                 tracing::info!("window {id}: {action:?} (requested over IPC)");

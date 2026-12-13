@@ -257,7 +257,7 @@ fn watch_compositor(window_menu: window_menu::WindowMenu, spaces: gtk::Box, nest
                     shell::apply_mood(&state.theme);
                     window_menu.update(state, &focused_app_name(state));
                     show_spaces(&spaces, state);
-                    nested.set_visible(state.nested);
+                    nested.set_visible(state.nested && !demo_recording());
                     osd.update(state.osd.as_ref());
                 }
                 glib::ControlFlow::Continue
@@ -285,4 +285,11 @@ fn focused_app_name(state: &State) -> String {
                 window.app_id.clone()
             }
         })
+}
+
+/// Development builds only: `MERIDIAN_DEMO=1` hides the "Nested dev mode"
+/// label while scripts/record-demo.py films the desktop for promo videos,
+/// so the footage shows the bar as a real session does.
+fn demo_recording() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("MERIDIAN_DEMO").is_some()
 }

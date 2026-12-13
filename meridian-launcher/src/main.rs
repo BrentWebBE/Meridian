@@ -327,6 +327,12 @@ fn build_ui(app: &gtk::Application) -> gtk::ApplicationWindow {
             }
             ui.query_changed();
             ui.search.grab_focus();
+            // Focusing selects the test query; put the cursor after it so
+            // it stays readable in recordings.
+            #[cfg(debug_assertions)]
+            if std::env::var_os("MERIDIAN_FIND_TEST_QUERY").is_some() {
+                ui.search.set_position(-1);
+            }
             // The disk may have changed since Find was last open.
             ui.files.refresh();
         }

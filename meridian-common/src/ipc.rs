@@ -121,6 +121,11 @@ pub enum Request {
     /// release `button` if given.
     /// Lets tests drive menus and clicks without a person.
     DebugPointer { title: String, x: i32, y: i32, button: Option<u32>, pressed: bool },
+    /// Development builds only, like `DebugPointer`: write `seconds` of the
+    /// first monitor as raw RGBA frames at `fps` to `path` (a FIFO that
+    /// ffmpeg reads; scripts/record-demo.py). An empty `path` films nothing
+    /// and only sends apps their frame callbacks.
+    DebugRecord { path: String, fps: u32, seconds: u32 },
 }
 
 /// Where the compositor for Wayland display `wayland_display` listens.

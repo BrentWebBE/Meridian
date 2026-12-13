@@ -28,6 +28,8 @@ mod logind;
 mod media_keys;
 mod overview;
 mod protocols;
+#[cfg(any(debug_assertions, feature = "synthetic-input"))]
+mod record;
 mod snap;
 mod state;
 mod stats;

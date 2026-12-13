@@ -456,6 +456,23 @@ pub fn screenshot(
     scene: &Scene<'_>,
     path: &std::path::Path,
 ) -> anyhow::Result<()> {
+    let (width, height, pixels) = capture(renderer, output, scene)?;
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    let mut encoder = png::Encoder::new(file, width as u32, height as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header()?.write_image_data(&pixels)?;
+    Ok(())
+}
+
+/// Draw `output` into an off-screen texture and read it back: width,
+/// height and RGBA pixels, top row first. Used by screenshots and by the
+/// development recorder (record.rs).
+pub fn capture(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    scene: &Scene<'_>,
+) -> anyhow::Result<(i32, i32, Vec<u8>)> {
     use anyhow::Context;
     use smithay::{
         backend::{
@@ -490,11 +507,5 @@ pub fn screenshot(
             .context("cannot read the pixels back")?;
         renderer.map_texture(&mapping).context("cannot map the pixels")?.to_vec()
     };
-
-    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
-    let mut encoder = png::Encoder::new(file, width as u32, height as u32);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header()?.write_image_data(&pixels)?;
-    Ok(())
+    Ok((width, height, pixels))
 }

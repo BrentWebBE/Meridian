@@ -47,12 +47,23 @@ impl Winit {
 /// Open the host window. Returns the backend and the window's event source,
 /// which `attach` registers once the compositor state exists.
 pub fn init() -> anyhow::Result<(Winit, WinitEventLoop)> {
-    let (graphics, events) = winit::init::<GlesRenderer>()
+    // `MERIDIAN_NESTED_SIZE=1920x1080` picks the window size (for
+    // recordings); the default is 1280x800.
+    let (width, height) = std::env::var("MERIDIAN_NESTED_SIZE")
+        .ok()
+        .and_then(|size| {
+            let (w, h) = size.split_once('x')?;
+            Some((w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?))
+        })
+        .filter(|(w, h)| *w >= 320.0 && *h >= 240.0)
+        .unwrap_or((1280.0, 800.0));
+    let attributes = smithay::reexports::winit::window::WindowAttributes::default()
+        .with_surface_size(smithay::reexports::winit::dpi::LogicalSize::new(width, height))
+        // Nobody should mistake this window for the real session.
+        .with_title("Meridian (nested dev mode, not a full session)")
+        .with_visible(true);
+    let (graphics, events) = winit::init_from_attributes::<GlesRenderer>(attributes)
         .map_err(|err| anyhow::anyhow!("failed to open the host window: {err}"))?;
-    // Nobody should mistake this window for the real session.
-    graphics
-        .window()
-        .set_title("Meridian (nested dev mode, not a full session)");
     Ok((
         Winit {
             graphics,

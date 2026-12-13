@@ -150,6 +150,10 @@ fn build_window(app: &gtk::Application, session_lock: &gtk4_session_lock::Instan
     let user = glib::user_name().to_string_lossy().into_owned();
     let real_name = glib::real_name().to_string_lossy().into_owned();
     let shown_name = if real_name.is_empty() || real_name == "Unknown" { user.clone() } else { real_name };
+    // Test aid, debug builds only: a made-up name for promo recordings
+    // (scripts/record-demo.py). Unlocking still checks the real account.
+    #[cfg(debug_assertions)]
+    let shown_name = std::env::var("MERIDIAN_DEMO_NAME").unwrap_or(shown_name);
     let initial: String = shown_name.chars().take(1).flat_map(char::to_uppercase).collect();
 
     let avatar = gtk::Label::builder()
