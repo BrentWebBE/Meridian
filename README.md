@@ -113,8 +113,14 @@ it, Esc closes. The strip at the bottom lists running apps.
 
 Mod+L (or "Lock the screen" in Find) starts `meridian-lock`. The compositor
 then shows only the lock screen and sends input nowhere else until the
-password is accepted. If the lock program crashes, the session stays locked
-and the program is started again.
+password is accepted: open menus close, apps lose the keyboard and pointer,
+and pointer locks (games, VMs) are released. While one lock screen holds the
+lock, no other program can take it over or end it.
+
+If the lock program crashes or does not start, the session stays locked:
+the screen stays blank, the program is started again (waiting 1 s, then
+longer, up to 30 s between tries), and a message says how to get in from a
+console (Ctrl+Alt+F3).
 
 Passwords are checked with PAM using `/etc/pam.d/meridian-lock`, which the
 package installs. Without that file `meridian-lock` refuses to lock, because
@@ -216,6 +222,15 @@ Building needs `gtk4` and `gtk4-layer-shell` installed (`makepkg -s` does that).
 - No animations except the auto-hide dock.
 - Screenshots work through Mod+Print only: there is no screen capture
   protocol yet, so screen sharing in browsers and video calls does not work.
+
+## Contributing
+
+Contributions are welcome, and so is using AI tools to make them. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md). [AGENTS.md](AGENTS.md) holds the build and
+test commands, a map of the code and the rules every change follows; Claude
+Code, Codex, Copilot, Cursor and other agents read it automatically (Claude
+Code through [CLAUDE.md](CLAUDE.md)). You stay the author: read what the tool
+wrote, run it, and say in the pull request that AI was used.
 
 ## License
 

@@ -120,6 +120,9 @@ pub struct Scene<'a> {
     /// Present while the session is locked: the lock screen's surfaces.
     /// Nothing else is drawn then.
     pub lock: Option<&'a [(Output, LockSurface)]>,
+    /// While locked and the lock program has failed: a message saying how
+    /// to get in from a console, drawn where the lock screen would be.
+    pub lock_hint: Option<&'a decorations::Message>,
     pub cursor: Option<CursorFrame<'a>>,
 }
 
@@ -174,10 +177,25 @@ pub fn output_elements(renderer: &mut GlesRenderer, output: &Output, scene: &Sce
     // While locked: only the lock screen (or a plain backdrop if it is
     // not there yet). No window, bar or notification may show through.
     if let Some(lock_surfaces) = scene.lock {
-        if let Some((_, surface)) = lock_surfaces
+        let lock_surface = lock_surfaces
             .iter()
-            .find(|(candidate, surface)| candidate == output && surface.alive())
+            .find(|(candidate, surface)| candidate == output && surface.alive());
+        if lock_surface.is_none()
+            && let Some(hint) = scene.lock_hint
         {
+            // Centred on the monitor; the buffer knows its own scale.
+            let size = hint.size;
+            let at = Point::<f64, Logical>::from((
+                (output_geo.size.w - size.w) as f64 / 2.0,
+                (output_geo.size.h - size.h) as f64 / 2.0,
+            ))
+            .to_physical(scale);
+            match MemoryRenderBufferRenderElement::from_buffer(renderer, at, &hint.buffer, None, None, None, Kind::Unspecified) {
+                Ok(element) => elements.push(OutputElement::CursorImage(element)),
+                Err(err) => tracing::warn!("failed to draw the lock message: {err}"),
+            }
+        }
+        if let Some((_, surface)) = lock_surface {
             elements.extend(
                 render_elements_from_surface_tree(
                     renderer,
