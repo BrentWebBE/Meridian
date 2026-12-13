@@ -236,5 +236,6 @@ fn install_panic_hook() {
 fn init_logging() {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,meridian_comp=info"));
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    // stderr: the session script appends it to session.log (stdout is not kept).
+    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
 }
