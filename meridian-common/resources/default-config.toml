@@ -70,6 +70,13 @@ rounded-corners = true    # needs one off-screen pass per window
 shadows = true
 direct-scanout = false    # faster, but off until measured stable (real session only)
 
+[snapping]
+# Drag a window to the left or right edge for half the screen, to the top
+# to maximize, near a corner for a quarter. Mod+arrow keys do the same.
+enabled = true
+edge-threshold = 8    # pixels from the edge
+quarters = true       # corners give a quarter of the screen
+
 [osd]
 # Show the level when a volume or brightness key is pressed (the keys work
 # either way). Volume, brightness and media keys are built in; bind the same
@@ -110,7 +117,7 @@ pinned = [
 # Key names are XKB keysym names (Return, Tab, space, a-z, F1, ...).
 #
 # Actions: "spawn-terminal", "close-window", "quit", "toggle-layout",
-# "toggle-fullscreen",
+# "toggle-fullscreen", "snap-left", "snap-right", "maximize", "restore",
 # "focus-next", "focus-previous", "screenshot", "toggle-overview", "focus-dock", "lock",
 # { workspace = 2 }, { move-to-workspace = 2 }, { spawn = "command with args" }.
 
@@ -120,6 +127,10 @@ pinned = [
 "Mod+Shift+E" = "quit"
 "Mod+T" = "toggle-layout"
 "Mod+F" = "toggle-fullscreen"
+"Mod+Left" = "snap-left"
+"Mod+Right" = "snap-right"
+"Mod+Up" = "maximize"
+"Mod+Down" = "restore"
 "Mod+Tab" = "focus-next"
 "Mod+Shift+Tab" = "focus-previous"
 "Print" = "screenshot"

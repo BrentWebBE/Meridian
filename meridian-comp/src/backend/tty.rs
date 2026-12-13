@@ -578,6 +578,7 @@ impl Meridian {
             effects: &self.effects,
             focused,
             overview,
+            snap_preview: self.snap_preview.as_ref(),
             lock: self.lock.covers_screen().then_some(self.lock.surfaces.as_slice()),
             cursor: Some(CursorFrame {
                 status: &self.cursor_status,

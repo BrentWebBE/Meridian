@@ -15,6 +15,10 @@ What it has:
 - full screen for any window (F11 in apps, Mod+F, or "Full Screen" in the
   window menu): it covers the bar and dock; notifications and the lock
   screen still appear above it
+- window snapping: drag a window to the left or right edge for half the
+  screen, to the top to maximize, near a corner for a quarter (an outline
+  shows where it goes); Mod+arrow keys do the same, dragging it away brings
+  back its size
 - a top bar with space markers, a tray and a window menu (click the app's
   name: new window, minimize, maximize, move to another space, close)
 - a dock that can stay, auto-hide, or step aside for Find
@@ -70,6 +74,8 @@ choose the GPU with `MERIDIAN_DRM_DEVICE=/dev/dri/cardN`.
 | Mod+O                    | overview: window thumbnails and spaces        |
 | Mod+T                    | switch between floating and tiled             |
 | Mod+F                    | full screen on / off for the focused window   |
+| Mod+Left, Mod+Right      | snap the focused window to the left / right half |
+| Mod+Up, Mod+Down         | maximize / back to the size from before       |
 | Volume, mute, mic mute   | change the volume and show the level          |
 | Brightness up / down     | change the screen brightness, show the level  |
 | Play / pause, next, prev | steer the media player that is playing        |

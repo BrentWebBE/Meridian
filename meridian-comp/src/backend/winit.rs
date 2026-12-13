@@ -146,6 +146,7 @@ pub fn attach(
                             effects: &state.effects,
                             focused,
                             overview,
+                            snap_preview: state.snap_preview.as_ref(),
                             lock: state.lock.covers_screen().then_some(state.lock.surfaces.as_slice()),
                             cursor: None,
                         };

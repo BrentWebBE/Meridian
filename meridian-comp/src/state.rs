@@ -137,6 +137,10 @@ pub struct Meridian {
     /// Debug statistics, off unless MERIDIAN_STATS is set (stats.rs).
     pub stats: Stats,
 
+    /// While a window is dragged into a snap zone: the window and the
+    /// frame it would get, drawn as an outline (snap.rs).
+    pub snap_preview: Option<(Window, crate::layout::Rect)>,
+
     /// Session lock state, see lock.rs.
     pub lock: Lock,
     /// The media-key worker (media_keys.rs), once started.
@@ -307,6 +311,7 @@ impl Meridian {
             cursor_status: CursorImageStatus::default_named(),
             resize: None,
             stats: Stats::from_env(),
+            snap_preview: None,
             lock: Lock::default(),
             media_keys: None,
             osd: None,
@@ -861,6 +866,14 @@ impl Meridian {
                     self.toggle_fullscreen(&window);
                 }
             }
+            Action::SnapLeft => self.snap_focused(crate::snap::Zone::Left),
+            Action::SnapRight => self.snap_focused(crate::snap::Zone::Right),
+            Action::Maximize => self.snap_focused(crate::snap::Zone::Maximize),
+            Action::Restore => {
+                if let Some(window) = self.focused_window() {
+                    self.restore_window(&window);
+                }
+            }
             Action::ToggleLayout => {
                 let next = match self.layout.kind() {
                     LayoutKind::Floating => LayoutKind::Tiled,
@@ -1068,6 +1081,7 @@ impl Meridian {
             effects: &self.effects,
             focused: self.focused_window(),
             overview: self.overview_scene(),
+            snap_preview: self.snap_preview.as_ref(),
             lock: self.lock.covers_screen().then_some(self.lock.surfaces.as_slice()),
             cursor: None,
         };

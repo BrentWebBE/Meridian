@@ -9,6 +9,9 @@
 //!       reached the screen.
 //!   meridian-testclient fullscreen
 //!       Fullscreen request, leaving it, and the toggle-fullscreen action.
+//!   meridian-testclient snap
+//!       Window snapping: drags by the title bar (synthetic input, so a
+//!       development build of the compositor) and the snap keyboard actions.
 //!   meridian-testclient hold TITLE SECONDS
 //!       One window with a server-side title bar, kept open (drag-bench.sh).
 //!   meridian-testclient activation | shortcuts | pointer-lock
@@ -60,6 +63,7 @@ struct State {
 mod fullscreen;
 mod hold;
 mod interactive;
+mod snap;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
@@ -67,6 +71,7 @@ fn main() {
         "security-context" => security_context(),
         "presentation" => presentation(),
         "fullscreen" => fullscreen::run(),
+        "snap" => snap::run(),
         "hold" => {
             let title = std::env::args().nth(2).unwrap_or_else(|| "hold".into());
             let seconds = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(30);
