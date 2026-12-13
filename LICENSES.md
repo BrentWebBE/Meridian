@@ -14,7 +14,9 @@ listed with `cargo license` (not yet audited). Notable: Smithay (MIT), GTK 4
 bindings (MIT), GTK 4 itself (LGPL-2.1-or-later, linked dynamically from the
 Arch package), `pam-client` 0.5.0 (**MPL-2.0**, from its `Cargo.toml`; linked
 unmodified into `meridian-lock`, which is allowed for MIT code; modifying its
-files would keep those files MPL-2.0).
+files would keep those files MPL-2.0). `image` 0.25 (MIT OR Apache-2.0,
+PNG and JPEG only) decodes the wallpaper in `meridian-comp` and file icons in
+`meridian-notify`.
 
 ## Reference projects (read, not used)
 

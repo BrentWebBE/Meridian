@@ -791,6 +791,42 @@ regression is: idle above 0.1 redraws/s or 0.1% CPU, drag p95 more than 10%
 worse, or compositor heap+anon more than 5 MB higher after 10 minutes
 (`baseline-nested.sh`).
 
+### Notification daemon limits (#28)
+
+`meridian-notify` opened an icon path given by any app with
+`gtk::Image::from_file` on the GTK thread, and nothing an app sent was
+bounded. Now:
+
+- icon files are read on a worker thread, only if the opened file is a
+  regular file of at most 8 MB (`O_NONBLOCK`, so a FIFO does not block);
+- PNG and JPEG are decoded with the `image` crate, which reads the pixel
+  size first: more than 4096 px a side, or more than 64 MB decoded, is
+  refused. SVG is drawn by gdk-pixbuf straight at 64 px. Other formats keep
+  the default icon. Not gdk-pixbuf for raster images: version 2.44 (glycin)
+  **aborts the process** on a 30000 x 30000 PNG ("GBytes is too small to fit
+  the pixbuf's declared width and height"), found while testing this;
+- summary 256, body 2048, app name 64 characters, at most 6 actions;
+- `replaces_id` and `CloseNotification` work only on the app's own
+  notifications: the same D-Bus connection, or the same app name once the
+  original sender has left the bus (so `notify-send -r ID` scripts still
+  work). Other ids get a new number;
+- the event channel to the GTK thread is bounded (256); when it is full,
+  new events are dropped with a log line instead of piling up.
+
+`scripts/notify-abuse-test.sh` (nested, debug, private bus), same session:
+
+| Check | Before (main) | After |
+|---|---|---|
+| Icon `/dev/zero` | daemon RSS grows to **49 GB** (stopped by the script) | ignored, default icon |
+| Icon FIFO, 30000 x 30000 PNG, 1 MB body, 100 actions | (daemon already stuck) | ignored or cut, daemon running |
+| `notify-send -t 1000` afterwards expires | no (GTK thread stuck) | yes, after 1038 ms |
+| Another app replaces notification 5 | yes (id 5) | refused, new id 6 |
+| Peak RSS growth over one ordinary notification | 48.8 GB | 2.7 MB |
+
+The daemon's RSS is about 320 MB (debug build) once its first window shows,
+with or without this change: that is GTK's renderer, like the bar's 307 MB.
+Do not run the script against an old build on a machine with little memory.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.
