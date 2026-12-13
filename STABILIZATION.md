@@ -664,6 +664,45 @@ depends on how many other programs on the host have them loaded. The
 compositor's own heap, anonymous memory and binary come to about 30 MB, in
 line with step 0. Compare that figure, not total PSS, from now on.
 
+## Audit fixes (P0/P1, 2026-11-30)
+
+The audit (issue #40) found two P0 and five P1 problems. They are fixed
+before any new feature.
+
+### Lock ownership, isolation, fail closed (#20, #21, #22)
+
+One cause: the lock had no owner and no single "enter locked mode" step.
+`meridian-comp/src/lock.rs` now has both:
+
+- **One owner.** While a lock program holds the lock, another client's lock
+  request is answered with `finished`. A new lock is accepted only when the
+  owner is gone, and then only from a `meridian-lock` process the
+  compositor started (checked by process id). While we wait for our own lock
+  screen (idle, sleep, `loginctl`), other programs cannot lock first.
+- **Entering the lock** closes menus and their grabs, ends keyboard and
+  pointer grabs, releases pointer locks, and moves pointer focus to the lock
+  surface (or nothing). Layer surfaces cannot take the keyboard while locked,
+  and pointer constraints are ignored.
+- **Fails closed** (owner's decision): if the lock program crashes or does
+  not start within 5 s, the session stays locked and blank, one watchdog
+  restarts it with growing pauses (1, 2, 4 ... 30 s), and a message in the
+  mood's colours says to use Ctrl+Alt+F3. Before sleep the compositor still
+  waits at most 3 s, then sleeps with the screen blank and locked.
+
+| Check | Before (main) | After |
+|---|---|---|
+| `meridian-testclient lock-takeover` | FAIL: a second client got the lock and its unlock ended the session lock | PASS |
+| `meridian-testclient lock-isolation` (debug build) | FAIL: the window kept pointer focus; a layer surface got the keyboard | PASS: only the lock surface gets input, a click lands on it |
+| `scripts/lock-fail-closed-test.sh` (no `meridian-lock` anywhere) | FAIL: unlocked after 12 s | PASS: locked after 12 s, 3 restart attempts, hint on screen |
+| `scripts/lock-cycle-test.sh` | | 20/20; PSS 79.0 -> 79.3 MB; fds 33 -> 33; no lock program left |
+| Idle, 60 s, `baseline-nested.sh` (QUICK) | 0.04% CPU, 0.06 redraws/s | 0.00% CPU, 0.02 redraws/s |
+| Tests / clippy | 45 pass / clean | 47 pass / clean |
+
+Not verified: a real crash of `meridian-lock` in a real session
+(**UNVERIFIED**: in a Terra session press Super+L, then from another
+console `pkill -9 meridian-lock`; the screen must stay locked and the lock
+screen must come back within a few seconds).
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

@@ -147,6 +147,7 @@ pub fn attach(
                             focused,
                             overview,
                             lock: state.lock.covers_screen().then_some(state.lock.surfaces.as_slice()),
+                            lock_hint: state.lock.hint(),
                             cursor: None,
                         };
                         let elements = output_elements(renderer, &output, &scene);

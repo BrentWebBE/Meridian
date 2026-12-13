@@ -849,6 +849,12 @@ impl Meridian {
 
     /// Start a program as a client of this compositor.
     pub fn spawn(&self, program: &str, args: &[String]) {
+        self.spawn_child(program, args);
+    }
+
+    /// Like `spawn`, and returns the process id (the lock uses it to know
+    /// which lock program is ours).
+    pub fn spawn_child(&self, program: &str, args: &[String]) -> Option<u32> {
         let mut command = Command::new(resolve_program(program));
         command.args(args).env("WAYLAND_DISPLAY", &self.socket_name);
         // Nested, DISPLAY belongs to the host desktop: X11-capable apps
@@ -864,11 +870,16 @@ impl Meridian {
         match command.spawn() {
             // Wait for the child on a helper thread so it does not linger as a zombie.
             Ok(mut child) => {
+                let pid = child.id();
                 std::thread::spawn(move || {
                     let _ = child.wait();
                 });
+                Some(pid)
             }
-            Err(err) => tracing::error!("could not start `{program}`: {err}"),
+            Err(err) => {
+                tracing::error!("could not start `{program}`: {err}");
+                None
+            }
         }
     }
 
@@ -964,6 +975,7 @@ impl Meridian {
             focused: self.focused_window(),
             overview: self.overview_scene(),
             lock: self.lock.covers_screen().then_some(self.lock.surfaces.as_slice()),
+            lock_hint: self.lock.hint(),
             cursor: None,
         };
         match crate::backend::screenshot(self.backend.renderer(), &output, &scene, &path) {
