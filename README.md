@@ -217,6 +217,15 @@ Building needs `gtk4` and `gtk4-layer-shell` installed (`makepkg -s` does that).
 - Screenshots work through Mod+Print only: there is no screen capture
   protocol yet, so screen sharing in browsers and video calls does not work.
 
+## Contributing
+
+Contributions are welcome, and so is using AI tools to make them. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md). [AGENTS.md](AGENTS.md) holds the build and
+test commands, a map of the code and the rules every change follows; Claude
+Code, Codex, Copilot, Cursor and other agents read it automatically (Claude
+Code through [CLAUDE.md](CLAUDE.md)). You stay the author: read what the tool
+wrote, run it, and say in the pull request that AI was used.
+
 ## License
 
 MIT
