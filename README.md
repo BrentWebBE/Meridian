@@ -1,4 +1,4 @@
-# Meridian
+# Terra Desktop
 
 **Terra** is a Wayland desktop for Arch Linux, written in Rust. **Meridian** is
 its compositor, built on [Smithay](https://github.com/Smithay/smithay). Around
