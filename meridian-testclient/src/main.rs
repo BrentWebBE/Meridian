@@ -9,6 +9,8 @@
 //!       reached the screen.
 //!   meridian-testclient lock-takeover | lock-isolation
 //!       Session lock checks, see lock.rs.
+//!   meridian-testclient hold TITLE SECONDS
+//!       One window with a server-side title bar, kept open (drag-bench.sh).
 //!   meridian-testclient activation | shortcuts | pointer-lock
 //!       Interactive: open coloured windows and tell you what to click or
 //!       press (see interactive.rs).
@@ -55,6 +57,7 @@ struct State {
     feedback: Vec<Option<u32>>,
 }
 
+mod hold;
 mod interactive;
 mod lock;
 
@@ -65,8 +68,13 @@ fn main() {
         "presentation" => presentation(),
         "lock-takeover" => lock::takeover(),
         "lock-isolation" => lock::isolation(),
+        "hold" => {
+            let title = std::env::args().nth(2).unwrap_or_else(|| "hold".into());
+            let seconds = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(30);
+            hold::run(&title, seconds)
+        }
         other => interactive::run(other).unwrap_or_else(|| {
-            Err("usage: meridian-testclient security-context | presentation | lock-takeover | lock-isolation | activation | shortcuts | pointer-lock".into())
+            Err("usage: meridian-testclient security-context | presentation | lock-takeover | lock-isolation | hold | activation | shortcuts | pointer-lock".into())
         }),
     };
     match result {

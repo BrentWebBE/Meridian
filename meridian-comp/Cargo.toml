@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Accept synthetic pointer input over IPC in a release build, for
+# scripts/drag-bench.sh. Never enable this in a package: any program on the
+# IPC socket could then click for you. Development builds always accept it.
+synthetic-input = []
+
 [dependencies]
 meridian-common.workspace = true
 smithay.workspace = true
