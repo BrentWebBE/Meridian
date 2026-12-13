@@ -18,7 +18,7 @@ members = [
 version = "0.18.0"
 edition = "2024"
 rust-version = "1.88"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/BrentWebBE/Meridian"
 
 # Versions are declared once here; member crates say `foo.workspace = true`.

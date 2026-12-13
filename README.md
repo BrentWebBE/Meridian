@@ -229,4 +229,15 @@ wrote, run it, and say in the pull request that AI was used.
 
 ## License
 
-MIT
+Meridian is licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option. This is the same choice most Rust projects offer: MIT is
+short and simple, Apache-2.0 adds an explicit patent grant.
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in Meridian by you, as defined in the Apache-2.0
+license, shall be dual licensed as above, without any additional terms or
+conditions.
