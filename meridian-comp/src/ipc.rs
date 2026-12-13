@@ -208,7 +208,7 @@ impl Meridian {
                     app_id,
                     title,
                     focused: focused.as_ref() == Some(window),
-                    maximized: self.placement(window).restore.get().is_some(),
+                    maximized: self.is_maximized(window),
                     fullscreen: crate::fullscreen::is_fullscreen(window),
                 })
             })

@@ -29,6 +29,7 @@ pub struct Config {
     pub osd: Osd,
     pub session: Session,
     pub notifications: Notifications,
+    pub snapping: Snapping,
     /// Key combination (e.g. "Mod+Return") to action.
     pub keybindings: HashMap<String, Action>,
 }
@@ -134,6 +135,17 @@ pub struct Session {
     pub xdg_autostart_skip: Vec<String>,
 }
 
+/// Dragging a window to an edge or corner of the monitor (issue #63).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Snapping {
+    pub enabled: bool,
+    /// How close to the edge, in pixels, the pointer must come.
+    pub edge_threshold: i32,
+    /// Corners give a quarter of the screen; off, they act like the edge.
+    pub quarters: bool,
+}
+
 /// The on-screen display for volume and brightness keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
@@ -207,6 +219,13 @@ pub enum Action {
     Lock,
     /// Fill the monitor with the focused window, or bring it back.
     ToggleFullscreen,
+    /// Give the focused window the left or right half of its monitor.
+    SnapLeft,
+    SnapRight,
+    /// Let the focused window fill the usable area of its monitor.
+    Maximize,
+    /// Bring a snapped or maximized window back to its size from before.
+    Restore,
     /// Volume, microphone, screen brightness and media player keys. They
     /// also work while the screen is locked.
     VolumeUp,

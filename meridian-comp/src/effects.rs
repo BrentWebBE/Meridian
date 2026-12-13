@@ -115,6 +115,7 @@ uniform vec4 box;        // the rectangle inside it: x, y, width, height
 uniform float radius;
 uniform float softness;  // width of the fade, in pixels
 uniform vec4 color;      // straight (not premultiplied) RGBA
+uniform float outline;   // 0: a filled shape; > 0: only a ring this wide
 
 ROUNDED_BOX
 
@@ -125,6 +126,10 @@ void main() {
     float coverage = 1.0 - smoothstep(0.0, softness, distance);
     // A squared falloff looks closer to a real (gaussian) shadow.
     coverage = softness > 1.0 ? coverage * coverage : coverage;
+    // A ring: drop everything deeper inside than `outline` pixels.
+    if (outline > 0.0) {
+        coverage *= smoothstep(-outline - 0.5, -outline + 0.5, distance);
+    }
     float a = color.a * coverage * alpha;
     gl_FragColor = vec4(color.rgb * a, a);   // premultiplied alpha
 }
@@ -177,6 +182,8 @@ pub struct Effects {
     wallpaper: GlesPixelProgram,
     /// The colors in use. `Cell` lets `set_theme` work through `&self`.
     theme: Cell<Theme>,
+    /// The snap outline's two elements, kept while the target is unchanged.
+    snap_preview: RefCell<Option<(Rect, Mood, [PixelShaderElement; 2])>>,
     /// The user's wallpaper image, if one is set and has been loaded.
     wallpaper_image: RefCell<Option<WallpaperTexture>>,
     /// Which effects are switched on (from the config).
@@ -239,6 +246,7 @@ impl Effects {
                     UniformName::new("radius", UniformType::_1f),
                     UniformName::new("softness", UniformType::_1f),
                     UniformName::new("color", UniformType::_4f),
+                    UniformName::new("outline", UniformType::_1f),
                 ],
             )
             .context("could not compile the shadow shader")?;
@@ -263,6 +271,7 @@ impl Effects {
             soft_box,
             wallpaper,
             theme: Cell::new(theme),
+            snap_preview: RefCell::new(None),
             wallpaper_image: RefCell::new(None),
             flags: Cell::new(flags),
             landscapes: RefCell::new(Vec::new()),
@@ -420,6 +429,45 @@ impl Effects {
         )
     }
 
+    /// The outline that shows where a dragged window will snap (issue #63):
+    /// a translucent fill in the accent colour and a 2 px border, so the
+    /// target is visible by its edge as well as its colour. The two
+    /// elements are kept while the target stays the same, so a drag inside
+    /// one zone does not redraw them.
+    pub fn snap_preview(&self, frame: Rect) -> [PixelShaderElement; 2] {
+        // A little inside the zone, so it reads as a target and not as a
+        // window that is already there.
+        const INSET: i32 = 6;
+        let rect = Rect::new(
+            (frame.loc.x + INSET, frame.loc.y + INSET).into(),
+            ((frame.size.w - 2 * INSET).max(1), (frame.size.h - 2 * INSET).max(1)).into(),
+        );
+        let theme = self.theme.get();
+        let mut cached = self.snap_preview.borrow_mut();
+        if let Some((cached_rect, cached_mood, elements)) = cached.as_ref()
+            && *cached_rect == rect
+            && *cached_mood == theme.mood
+        {
+            return elements.clone();
+        }
+        let make = |color: [f32; 4], outline: f32| {
+            PixelShaderElement::new(
+                self.soft_box.clone(),
+                rect,
+                None,
+                1.0,
+                ring_uniforms(rect, RADIUS, color, outline),
+                Kind::Unspecified,
+            )
+        };
+        let elements = [
+            make(theme.accent.with_alpha(0.9).to_array(), 2.0),
+            make(theme.accent.with_alpha(0.18).to_array(), 0.0),
+        ];
+        *cached = Some((rect, theme.mood, elements.clone()));
+        elements
+    }
+
     /// The shadow of a window that occupies `rect`.
     pub fn shadow(&self, rect: Rect, radius: f32, strength: Shadow) -> PixelShaderElement {
         PixelShaderElement::new(
@@ -553,6 +601,13 @@ type DrawnWallpaper = (PixelShaderElement, Size<i32, Logical>, Mood);
 struct WallpaperCache(RefCell<Option<DrawnWallpaper>>);
 
 fn rounded_rect_uniforms(rect: Rect, radius: f32, color: [f32; 4]) -> Vec<Uniform<'static>> {
+    ring_uniforms(rect, radius, color, 0.0)
+}
+
+/// A rounded rectangle, filled (`outline` 0) or only its border, `outline`
+/// pixels wide. Every user of the shader sets every uniform: a value left
+/// out would keep whatever the previous draw set.
+fn ring_uniforms(rect: Rect, radius: f32, color: [f32; 4], outline: f32) -> Vec<Uniform<'static>> {
     let size = (rect.size.w as f32, rect.size.h as f32);
     vec![
         Uniform::new("area_size", size),
@@ -560,6 +615,7 @@ fn rounded_rect_uniforms(rect: Rect, radius: f32, color: [f32; 4]) -> Vec<Unifor
         Uniform::new("radius", radius),
         Uniform::new("softness", 0.5f32),
         Uniform::new("color", color),
+        Uniform::new("outline", outline),
     ]
 }
 
@@ -587,6 +643,7 @@ fn shadow_uniforms(rect: Rect, radius: f32, strength: Shadow, theme: Theme) -> V
         Uniform::new("radius", radius),
         Uniform::new("softness", softness),
         Uniform::new("color", [shadow.r, shadow.g, shadow.b, (shadow.a * opacity).min(1.0)]),
+        Uniform::new("outline", 0.0f32),
     ]
 }
 

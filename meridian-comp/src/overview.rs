@@ -37,8 +37,10 @@ pub struct Placement {
     parked_at: Cell<Option<Point<i32, Logical>>>,
     /// Hidden by its minimize button until asked for again.
     pub minimized: Cell<bool>,
-    /// While maximized: the place and size to go back to.
+    /// While snapped or maximized: the place and size to go back to.
     pub restore: Cell<Option<Rect>>,
+    /// The zone the window is snapped to; `Maximize` while maximized.
+    pub snapped: Cell<Option<crate::snap::Zone>>,
 }
 
 /// What the overview looks like right now. Used for drawing and for clicks,
@@ -65,6 +67,7 @@ impl Meridian {
             parked_at: Cell::new(None),
             minimized: Cell::new(false),
             restore: Cell::new(None),
+            snapped: Cell::new(None),
         })
     }
 

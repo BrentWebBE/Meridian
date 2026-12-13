@@ -846,6 +846,45 @@ A critical pop-up (Overlay layer) covers the top of the open panel.
 **UNVERIFIED** in a real session: click the bell, switch Focus, then
 `grep focus ~/.config/meridian/config.toml` shows `focus = true`.
 
+## Feature 6: window snapping (#63, 2026-12-13)
+
+`meridian-comp/src/snap.rs`. Dragging a window so the pointer comes within
+`edge-threshold` (8) pixels of the left or right edge of a monitor gives it
+that half; the top edge maximizes; near a corner (a fifth of the edge) gives a
+quarter. While dragging, an outline below the dragged window shows the target:
+an accent fill at 18 % and a 2 px accent ring (a new ring mode in the shape
+shader, so the border does not depend on colour alone). Dragging a snapped or
+maximized window more than 6 px takes it out of its zone with its old size,
+held at the same point of its title bar. `Mod+Left` / `Mod+Right` snap to a
+half, `Mod+Up` maximizes, `Mod+Down` restores. Maximize (title bar button,
+double-click, window menu, client request) now goes through the same code and
+uses the window's own monitor instead of always the first. Resizing a snapped
+window by hand ends the snap. Only in the floating layout; fullscreen windows
+are left alone. Config: `[snapping] enabled`, `edge-threshold`, `quarters`.
+
+| Check | Before | After |
+|---|---|---|
+| Unit tests (zone per pointer position, threshold, quarters off, second monitor, zones tile the area for 500 random sizes, drag-out grab point) | | 6 new, pass |
+| `meridian-testclient snap` (synthetic drags + keyboard actions, nested debug build) | no snapping | PASS: left half 640x758, back to 400x300 when dragged out, top-left quarter, top edge maximized, restore keeps the size from before the first snap, snap-left/right/maximize/restore, a click on a snapped title bar leaves it snapped |
+| Screenshots mid-drag | | outline on the left half and on the top-left quarter, below the dragged window |
+| `scripts/drag-bench.sh` idle | 0.06 redraws/s, 0.00 % CPU | 0.06 redraws/s, 0.07 % CPU (one stray tick in 15 s, no redraw) |
+| `scripts/drag-bench.sh` drag frame p50 / p95 / max, CPU | 0.28 / 0.53 / 0.80 ms, 4.9 % | 0.22 / 0.37 / 0.74 ms, 4.5 % |
+| `scripts/lock-cycle-test.sh` | 20/20, fds 34 -> 34 | 20/20, fds 34 -> 34 |
+| RSS over 10 minutes (`baseline-nested.sh`) | 283 -> 284 MB (feature 1) | 278 -> 277 MB over 10 minutes, flat; locked 0.00 % CPU |
+| Tests / clippy / shellcheck | 65 | 71 pass / clean / clean |
+
+Found and fixed while testing: a window dragged from a quarter straight to the
+top edge forgot its size from before the first snap (the client had not yet
+redrawn at the old size, so the quarter size was saved). The drag now keeps
+the size it took the window out of the zone with.
+
+Known limits: no animation into the zone; dragging to an edge between two
+monitors snaps on the monitor under the pointer; keyboard snapping does not
+move a window to the next monitor. Clients that ignore the configured size
+(the bench's test window) keep their own size at the zone's corner.
+**UNVERIFIED** in a real session: drag a terminal's title bar to the left
+edge; the outline must appear and the terminal fill the left half on release.
+
 ## Still broken (running list)
 
 Ranked by expected user impact; re-ranked as measurements come in.

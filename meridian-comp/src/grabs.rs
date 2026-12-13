@@ -3,6 +3,7 @@
 
 use smithay::{
     desktop::Window,
+    output::Output,
     input::pointer::{
         AxisFrame, ButtonEvent, Focus, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
         GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
@@ -17,7 +18,11 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
 };
 
-use crate::{layout::Rect, state::Meridian};
+use crate::{
+    layout::Rect,
+    snap::{self, Zone},
+    state::Meridian,
+};
 
 // Smithay's `PointerGrab` trait has a method for every kind of pointer event.
 // Our grabs only care about motion and buttons; everything else is passed
@@ -124,7 +129,18 @@ pub struct MoveGrab {
     pub start_data: GrabStartData<Meridian>,
     pub window: Window,
     pub initial_window_location: Point<i32, Logical>,
+    /// The snap zone the pointer is in right now, with its monitor
+    /// (issue #63). Applied when the button is released.
+    pub zone: Option<(Zone, Output)>,
+    /// Set when this drag took the window out of a zone: its size from
+    /// before. If the drag ends in a zone again, that is still the size to
+    /// come back to later (the window may not have redrawn at it yet).
+    pub unsnapped_size: Option<smithay::utils::Size<i32, Logical>>,
 }
+
+/// How far, in pixels, a snapped window must be dragged before it lets go
+/// of its zone. Below this a click on the title bar does not unsnap it.
+const UNSNAP_DISTANCE: f64 = 6.0;
 
 // `PointerGrab` is a trait (an interface). Smithay calls these methods instead
 // of delivering events to clients. Only `motion` and `button` do real work;
@@ -141,9 +157,32 @@ impl PointerGrab<Meridian> for MoveGrab {
         handle.motion(data, None, event);
 
         let delta = event.location - self.start_data.location;
+
+        // A snapped or maximized window dragged away gets its old size
+        // back, and stays under the pointer at the same spot.
+        if data.placement(&self.window).snapped.get().is_some()
+            && (delta.x.abs() > UNSNAP_DISTANCE || delta.y.abs() > UNSNAP_DISTANCE)
+        {
+            let snapped = Rect::new(self.initial_window_location, self.window.geometry().size);
+            if let Some(before) = data.unsnap(&self.window) {
+                let start = self.start_data.location;
+                self.initial_window_location = snap::unsnapped_location(start, snapped, before.size.w);
+                self.unsnapped_size = Some(before.size);
+            }
+        }
+
         let new_location = self.initial_window_location.to_f64() + delta;
         data.space
             .map_element(self.window.clone(), new_location.to_i32_round(), true);
+
+        // Which zone the pointer is in, and the outline that shows it.
+        let target = data.snap_target(event.location);
+        let zone = target.as_ref().map(|(zone, output, _)| (*zone, output.clone()));
+        if zone != self.zone {
+            self.zone = zone;
+            data.snap_preview = target.map(|(_, _, frame)| (self.window.clone(), frame));
+            data.queue_redraw("snap");
+        }
     }
 
     fn button(
@@ -154,8 +193,16 @@ impl PointerGrab<Meridian> for MoveGrab {
     ) {
         handle.button(data, event);
 
-        // All buttons released: the drag is over.
+        // All buttons released: the drag is over. Snap if the pointer
+        // ended in a zone.
         if handle.current_pressed().is_empty() {
+            if let Some((zone, output)) = self.zone.take() {
+                if let Some(size) = self.unsnapped_size {
+                    let location = data.space.element_location(&self.window).unwrap_or_default();
+                    data.placement(&self.window).restore.set(Some(Rect::new(location, size)));
+                }
+                data.snap_window(&self.window, zone, &output);
+            }
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }
@@ -164,7 +211,12 @@ impl PointerGrab<Meridian> for MoveGrab {
         &self.start_data
     }
 
-    fn unset(&mut self, _data: &mut Meridian) {}
+    fn unset(&mut self, data: &mut Meridian) {
+        // However the drag ended, the outline goes.
+        if data.snap_preview.take().is_some() {
+            data.queue_redraw("snap");
+        }
+    }
 
     forward_other_pointer_events!();
 }
@@ -299,6 +351,8 @@ impl Meridian {
             start_data,
             window,
             initial_window_location,
+            zone: None,
+            unsnapped_size: None,
         };
         // `Focus::Clear`: no client receives pointer events during the drag.
         pointer.set_grab(self, grab, serial, Focus::Clear);
@@ -316,6 +370,11 @@ impl Meridian {
             return;
         }
         let Some(pointer) = self.seat.get_pointer() else { return };
+        // Resizing by hand ends a snap or maximize: the new size is the
+        // window's own from now on.
+        if self.unsnap(&window).is_some() {
+            tracing::debug!("resize ends the snap");
+        }
         let Some(location) = self.space.element_location(&window) else { return };
         let initial = Rect::new(location, window.geometry().size);
 

@@ -23,7 +23,7 @@ use smithay::{
     desktop::Window,
     reexports::{
         wayland_protocols::xdg::{
-            decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode, shell::server::xdg_toplevel,
+            decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode,
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
@@ -374,31 +374,12 @@ impl Meridian {
         if self.layout_is_managed() {
             return; // tiled windows already fill their share
         }
-        let Some(toplevel) = window.toplevel() else { return };
-        let placement = self.placement(window);
-
-        match placement.restore.take() {
-            Some(previous) => {
-                toplevel.with_pending_state(|state| {
-                    state.size = Some(previous.size);
-                    state.states.unset(xdg_toplevel::State::Maximized);
-                });
-                toplevel.send_pending_configure();
-                self.space.map_element(window.clone(), previous.loc, true);
-            }
-            None => {
-                let (Some(location), Some(area)) = (self.space.element_location(window), self.usable_area()) else {
-                    return;
-                };
-                placement.restore.set(Some(Rect::new(location, window.geometry().size)));
-                let bar = if is_decorated(window) { TITLE_HEIGHT } else { 0 };
-                toplevel.with_pending_state(|state| {
-                    state.size = Some((area.size.w, area.size.h - bar).into());
-                    state.states.set(xdg_toplevel::State::Maximized);
-                });
-                toplevel.send_pending_configure();
-                self.space.map_element(window.clone(), (area.loc.x, area.loc.y + bar), true);
-            }
+        if self.is_maximized(window) {
+            self.restore_window(window);
+        } else if let Some(output) = self.window_output(window) {
+            // Maximize is the top zone of snapping (snap.rs), on the
+            // window's own monitor.
+            self.snap_window(window, crate::snap::Zone::Maximize, &output);
         }
     }
 
@@ -415,7 +396,7 @@ impl Meridian {
     /// Requests from clients that draw their own buttons.
     pub fn client_maximize(&mut self, surface: &WlSurface, maximize: bool) {
         let Some(window) = self.window_for_surface(surface) else { return };
-        let is_maximized = self.placement(&window).restore.get().is_some();
+        let is_maximized = self.is_maximized(&window);
         if maximize != is_maximized {
             self.toggle_maximize(&window);
         } else if let Some(toplevel) = window.toplevel() {

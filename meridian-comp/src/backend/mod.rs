@@ -121,6 +121,9 @@ pub struct Scene<'a> {
     /// Nothing else is drawn then.
     pub lock: Option<&'a [(Output, LockSurface)]>,
     pub cursor: Option<CursorFrame<'a>>,
+    /// While a window is dragged into a snap zone: that window and the
+    /// frame it would get (global coordinates).
+    pub snap_preview: Option<&'a (Window, Rect)>,
 }
 
 /// Build the list of things to draw on `output`, front to back.
@@ -211,6 +214,16 @@ pub fn output_elements(renderer: &mut GlesRenderer, output: &Output, scene: &Sce
                 let rect = Rect::new(location - output_geo.loc, window.geometry().size);
                 let focused = scene.focused.as_ref() == Some(window);
                 window_elements(renderer, scene.effects, window, rect, focused, scale, &mut elements);
+                // The snap outline goes right below the window being
+                // dragged, above every other window.
+                if let Some((dragged, frame)) = scene.snap_preview
+                    && dragged == window
+                {
+                    let local = Rect::new(frame.loc - output_geo.loc, frame.size);
+                    if local.overlaps(Rect::new((0, 0).into(), output_geo.size)) {
+                        elements.extend(scene.effects.snap_preview(local).into_iter().map(OutputElement::Shader));
+                    }
+                }
             }
         }
     }

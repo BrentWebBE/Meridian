@@ -43,7 +43,7 @@ fn enter(saved: Option<Rect>, current: Rect) -> Rect {
 
 impl Meridian {
     /// The monitor a window is on (the one holding most of it), or the first.
-    fn window_output(&self, window: &Window) -> Option<Output> {
+    pub fn window_output(&self, window: &Window) -> Option<Output> {
         self.space
             .outputs_for_element(window)
             .into_iter()

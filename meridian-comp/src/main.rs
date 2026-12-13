@@ -28,6 +28,7 @@ mod logind;
 mod media_keys;
 mod overview;
 mod protocols;
+mod snap;
 mod state;
 mod stats;
 mod xdg_autostart;
