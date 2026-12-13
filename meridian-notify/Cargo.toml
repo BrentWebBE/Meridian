@@ -14,3 +14,4 @@ gtk4-layer-shell.workspace = true
 glib-unix.workspace = true
 zbus.workspace = true
 async-channel.workspace = true
+image.workspace = true

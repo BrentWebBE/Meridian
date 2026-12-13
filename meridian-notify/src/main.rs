@@ -13,6 +13,7 @@
 //! So `Server` does not touch widgets. It sends an `Event` through a channel,
 //! and the main thread receives it and updates the popups.
 
+mod icon;
 mod server;
 
 use std::{
@@ -34,12 +35,14 @@ use crate::server::{CloseReason, Event, Notification, Urgency};
 const DEFAULT_TIMEOUT_MS: u32 = 5000;
 /// Older popups are dropped beyond this many.
 const MAX_VISIBLE: usize = 5;
+/// Events waiting for the GTK thread; more are dropped (see `server::send`).
+const EVENT_QUEUE: usize = 256;
 const CARD_WIDTH: i32 = 320;
 
 fn main() -> glib::ExitCode {
     // Take the bus name before starting GTK: if another notification daemon
     // is already running there is nothing for us to do.
-    let (sender, receiver) = async_channel::unbounded::<Event>();
+    let (sender, receiver) = async_channel::bounded::<Event>(EVENT_QUEUE);
     let connection = match server::start(sender) {
         Ok(connection) => connection,
         Err(err) => {
@@ -56,7 +59,18 @@ fn main() -> glib::ExitCode {
         if !app.windows().is_empty() {
             return; // activated a second time
         }
-        let popups = Popups::new(app, connection.clone());
+        let (icon_results, icon_receiver) = async_channel::bounded(8);
+        let popups = Popups::new(app, connection.clone(), icon::Loader::start(icon_results));
+
+        // Icons loaded from files arrive later, from the loader thread.
+        glib::spawn_future_local({
+            let popups = Rc::clone(&popups);
+            async move {
+                while let Ok((id, path, pixels)) = icon_receiver.recv().await {
+                    popups.set_icon(id, &path, pixels);
+                }
+            }
+        });
 
         // `spawn_future_local` runs an async block on the GTK main thread.
         // `recv().await` waits for the next event without blocking the UI.
@@ -113,16 +127,20 @@ struct Popups {
     /// Notifications that timed out without being clicked.
     unread: Cell<u32>,
     connection: zbus::Connection,
+    icons: icon::Loader,
 }
 
 struct Card {
     widget: gtk::Box,
+    icon: gtk::Image,
+    /// The file the icon is being loaded from, if it is a file.
+    icon_path: Option<String>,
     /// The pending auto-close timer, if the notification expires.
     timer: Option<glib::SourceId>,
 }
 
 impl Popups {
-    fn new(app: &gtk::Application, connection: zbus::Connection) -> Rc<Self> {
+    fn new(app: &gtk::Application, connection: zbus::Connection, icons: icon::Loader) -> Rc<Self> {
         load_css();
 
         let window = gtk::ApplicationWindow::builder()
@@ -150,6 +168,7 @@ impl Popups {
             cards: RefCell::new(HashMap::new()),
             unread: Cell::new(0),
             connection,
+            icons,
         })
     }
 
@@ -158,13 +177,19 @@ impl Popups {
         // "Replaces" an existing popup, e.g. a volume level that keeps changing.
         self.remove(id);
 
-        let icon = if notification.icon.starts_with('/') {
-            gtk::Image::from_file(&notification.icon)
-        } else if notification.icon.is_empty() {
+        // A file is never opened here: it could block or be huge. The
+        // loader thread reads it; until then the card shows the bell.
+        let icon_path = notification.icon.starts_with('/').then(|| notification.icon.clone());
+        let icon = if icon_path.is_some() || notification.icon.is_empty() {
             gtk::Image::from_icon_name("preferences-system-notifications-symbolic")
         } else {
             gtk::Image::from_icon_name(&notification.icon)
         };
+        if let Some(path) = &icon_path
+            && !self.icons.load(id, path)
+        {
+            eprintln!("meridian-notify: too many icons waiting, showing the default one");
+        }
         icon.set_valign(gtk::Align::Start);
 
         let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
@@ -253,7 +278,7 @@ impl Popups {
         });
 
         self.stack.prepend(&widget); // newest on top
-        self.cards.borrow_mut().insert(id, Card { widget, timer });
+        self.cards.borrow_mut().insert(id, Card { widget, icon, icon_path, timer });
 
         // Too many: drop the oldest (lowest id).
         while self.cards.borrow().len() > MAX_VISIBLE {
@@ -265,6 +290,18 @@ impl Popups {
         }
 
         self.window.present();
+    }
+
+    /// A file icon finished loading. Ignored if the card is gone or now
+    /// shows another icon; a file that is not a usable image keeps the bell.
+    fn set_icon(&self, id: u32, path: &str, pixels: Option<icon::Pixels>) {
+        let cards = self.cards.borrow();
+        let Some(card) = cards.get(&id) else { return };
+        if card.icon_path.as_deref() == Some(path)
+            && let Some(pixels) = pixels
+        {
+            card.icon.set_paintable(Some(&pixels.texture()));
+        }
     }
 
     /// The user chose an action: tell the application, then close the popup.
